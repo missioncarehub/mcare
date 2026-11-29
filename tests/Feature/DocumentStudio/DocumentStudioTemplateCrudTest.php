@@ -284,6 +284,23 @@ class DocumentStudioTemplateCrudTest extends TestCase
             ->assertSee('Scratch Certificate Draft')
             ->assertSee('Modified Published Certificate')
             ->assertSee('Clean Published Certificate');
+
+        // Also open published index view and published template editor to verify activeVersion eager-loads
+        // never select non-existent columns (e.g. published_at) on document_template_versions.
+        $this->actingAs($admin)->withoutExceptionHandling()
+            ->get(route('admin.document-studio.index', ['view' => 'published']))
+            ->assertOk();
+
+        $activePublished = DocumentTemplate::query()
+            ->where('is_active', true)
+            ->whereNotNull('active_version_id')
+            ->firstOrFail();
+
+        $this->actingAs($admin)->withoutExceptionHandling()
+            ->get(route('admin.document-studio.edit', $activePublished))
+            ->assertOk()
+            ->assertSee('id="studio-doc-lifecycle-badge"', false)
+            ->assertSee('Published v'.$activePublished->activeVersion->version_number);
     }
 
     public function test_admin_can_discard_unpublished_draft_but_cannot_delete_published_template(): void

@@ -1424,8 +1424,7 @@ class DocumentStudioService
 
             $latestDraft = null;
             if ($programId) {
-                $publishedAt = $selectedProgramTemplate?->activeVersion?->published_at
-                    ?? $selectedProgramTemplate?->activeVersion?->created_at;
+                $publishedAt = $selectedProgramTemplate?->activeVersion?->created_at;
                 $activeStateClean = $selectedProgramTemplate?->activeVersion?->editor_state ?? [];
                 unset($activeStateClean['_asset_integrity']);
 

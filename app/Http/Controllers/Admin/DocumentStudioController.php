@@ -89,7 +89,7 @@ class DocumentStudioController extends Controller
 
         $baseDraftQuery = DocumentTemplate::query()
             ->with([
-                'activeVersion:id,document_template_id,version_number,editor_state,created_at,published_at',
+                'activeVersion:id,document_template_id,version_number,editor_state,created_at',
                 'trainingProgram:id,name,code',
                 'createdBy:id,name',
             ])
@@ -412,7 +412,7 @@ class DocumentStudioController extends Controller
         $this->authorize('update', $template);
 
         $template->loadMissing([
-            'activeVersion:id,document_template_id,version_number,sha256,created_at,published_at',
+            'activeVersion:id,document_template_id,version_number,sha256,created_at',
             'assets:id,document_template_id,type',
             'trainingProgram:id,name,code',
         ]);
