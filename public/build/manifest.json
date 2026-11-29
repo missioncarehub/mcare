@@ -119,7 +119,7 @@
     "isDynamicEntry": true
   },
   "resources/css/app.css": {
-    "file": "assets/app-CB7NU6Xd.css",
+    "file": "assets/app-NRZebZaC.css",
     "name": "app",
     "names": [
       "app.css"
@@ -128,7 +128,7 @@
     "isEntry": true
   },
   "resources/css/document-studio.css": {
-    "file": "assets/document-studio-CZ6oZxpa.css",
+    "file": "assets/document-studio-BJ7QlnNR.css",
     "name": "document-studio",
     "names": [
       "document-studio.css"
@@ -166,7 +166,7 @@
     ]
   },
   "resources/js/document-studio/pdfme-adapter.js": {
-    "file": "assets/pdfme-adapter-B9HsLIcT.js",
+    "file": "assets/pdfme-adapter-C0jp2eni.js",
     "name": "pdfme-adapter",
     "src": "resources/js/document-studio/pdfme-adapter.js",
     "isEntry": true,
@@ -183,7 +183,7 @@
     ]
   },
   "resources/js/document-studio/preview.js": {
-    "file": "assets/preview-Bqe66cHU.js",
+    "file": "assets/preview-CR-YhC8q.js",
     "name": "preview",
     "src": "resources/js/document-studio/preview.js",
     "isEntry": true,
@@ -196,7 +196,7 @@
     ]
   },
   "resources/js/document-studio/rkword-adapter.js": {
-    "file": "assets/rkword-adapter-CKbKSg4A.js",
+    "file": "assets/rkword-adapter-CEU5rNZ7.js",
     "name": "rkword-adapter",
     "src": "resources/js/document-studio/rkword-adapter.js",
     "isDynamicEntry": true,
@@ -212,7 +212,7 @@
     ]
   },
   "resources/js/document-studio/studio.js": {
-    "file": "assets/studio-CYhlScxw.js",
+    "file": "assets/studio-B13sVTpT.js",
     "name": "studio",
     "src": "resources/js/document-studio/studio.js",
     "isEntry": true,

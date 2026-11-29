@@ -74,34 +74,7 @@
         </div>
     </details>
 @endif
-<div class="studio-workspace relative flex flex-col w-full max-w-full overflow-hidden rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 shadow-sm">
-    <!-- Designer Loading Screen (Refresh & Image Upload Processing) -->
-    <div id="studio-loading-overlay"
-         class="studio-loader-overlay"
-         role="region"
-         aria-label="Document Designer Loading"
-         aria-busy="true">
-        <div class="studio-loader-card">
-            <div class="studio-loader-emblem">
-                <progress aria-label="Loading Document Designer" class="studio-loader-spinner"></progress>
-                <div class="studio-loader-logo-frame" aria-hidden="true">
-                    <img src="{{ asset('assets/mcare-mark-cropped.png') }}"
-                         alt=""
-                         width="64"
-                         height="64"
-                         fetchpriority="high"
-                         decoding="sync"
-                         class="studio-loader-logo"
-                         onerror="this.onerror=null;this.src='{{ asset('assets/images/logoicon.png') }}';">
-                </div>
-            </div>
-            <div class="studio-loader-copy" role="status" aria-live="polite">
-                <p id="studio-loader-title" class="studio-loader-title">Preparing Document Designer</p>
-                <p id="studio-loader-subtitle" class="studio-loader-subtitle">Loading fonts, canvas artwork, and dynamic bindings...</p>
-            </div>
-        </div>
-    </div>
-
+<div class="studio-workspace flex flex-col w-full max-w-full overflow-hidden rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 shadow-sm">
     <!-- Top Action Bar -->
     <header class="min-h-14 bg-white dark:bg-gray-850 border-b border-gray-200 dark:border-gray-800 px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0 z-20">
         <!-- Left: Back & Title -->
@@ -129,7 +102,15 @@
                             {{ $template->trainingProgram->name }}
                         </span>
                     @endif
-                    <span class="text-xs text-gray-500 dark:text-gray-400">Draft</span>
+                    <span id="studio-doc-lifecycle-badge" class="text-xs font-medium text-gray-500 dark:text-gray-400">
+                        @if($template->activeVersion && $template->is_active)
+                            Published v{{ $template->activeVersion->version_number }}
+                        @elseif($template->activeVersion)
+                            v{{ $template->activeVersion->version_number }} (Inactive)
+                        @else
+                            Working Draft
+                        @endif
+                    </span>
                 </div>
             </div>
 
@@ -219,6 +200,39 @@
                 <x-dashboard-icon name="circle-check" class="w-4 h-4" />
                 <span>Publish</span>
             </button>
+
+            @if(! $template->is_system_default && $template->active_version_id === null && ! ($hasPublishedHistory ?? false))
+                <form method="POST"
+                      action="{{ route('admin.document-studio.destroy', $template) }}"
+                      data-studio-confirm
+                      data-confirm-title="Discard Working Draft?"
+                      data-confirm-message="This permanently removes this unpublished draft and its temporary draft uploads. Your active template stays untouched."
+                      data-confirm-accept="Discard Draft">
+                    @csrf
+                    @method('DELETE')
+                    <button type="submit"
+                            class="min-h-[44px] inline-flex items-center gap-1 px-2.5 py-2 text-xs font-medium rounded-lg text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40 transition-colors"
+                            title="Discard this unpublished draft">
+                        <span class="hidden md:inline">Discard</span>
+                        <span class="md:hidden">✕</span>
+                    </button>
+                </form>
+            @elseif($template->activeVersion)
+                <form method="POST"
+                      action="{{ route('admin.document-studio.reset-draft', $template) }}"
+                      data-studio-confirm
+                      data-confirm-title="Revert Draft Edits?"
+                      data-confirm-message="Replace unsaved draft changes with published version v{{ $template->activeVersion->version_number }}?"
+                      data-confirm-accept="Revert Draft">
+                    @csrf
+                    <button type="submit"
+                            class="min-h-[44px] inline-flex items-center gap-1 px-2.5 py-2 text-xs font-medium rounded-lg text-amber-700 hover:bg-amber-50 dark:text-amber-300 dark:hover:bg-amber-950/40 transition-colors"
+                            title="Revert draft edits back to v{{ $template->activeVersion->version_number }}">
+                        <span class="hidden md:inline">Revert</span>
+                        <span class="md:hidden">↺</span>
+                    </button>
+                </form>
+            @endif
         </div>
     </header>
 
@@ -398,29 +412,58 @@
         </aside>
 
         <!-- Center Workspace: Canvas / Editor Viewport -->
-        <main class="flex-1 min-w-0 studio-canvas-container overflow-auto p-3 sm:p-6 relative">
-            @if($sourcePdf)
-                <section id="studio-original" class="studio-preview studio-original" hidden data-endpoint="{{ route('admin.document-studio.assets.stream', $sourcePdf) }}" aria-label="Original PDF">
-                    <header><h2>Original PDF</h2><button type="button" data-preview-action="close" aria-label="Close original">✕</button></header>
-                    <div class="studio-preview-toolbar">
-                        <button type="button" data-preview-action="previous" disabled>Previous</button>
-                        <button type="button" data-preview-action="next" disabled>Next</button>
-                        <button type="button" data-preview-action="fit" disabled>Fit width</button>
+        <div class="flex-1 min-w-0 relative flex flex-col">
+            <!-- Canvas-Scoped Loading Screen (Replaces PDFme's internal loader inside the document editor pane) -->
+            <div id="studio-loading-overlay"
+                 class="studio-loader-overlay"
+                 role="region"
+                 aria-label="Document Canvas Loading"
+                 aria-busy="true">
+                <div class="studio-loader-card">
+                    <div class="studio-loader-emblem">
+                        <progress aria-label="Loading Document Canvas" class="studio-loader-spinner"></progress>
+                        <div class="studio-loader-logo-frame" aria-hidden="true">
+                            <img src="{{ asset('assets/mcare-mark-cropped.png') }}"
+                                 alt=""
+                                 width="64"
+                                 height="64"
+                                 fetchpriority="high"
+                                 decoding="sync"
+                                 class="studio-loader-logo"
+                                 onerror="this.onerror=null;this.src='{{ asset('assets/images/logoicon.png') }}';">
+                        </div>
                     </div>
-                    <p data-preview-status role="status" aria-live="polite"></p>
-                    <div data-preview-body><canvas hidden aria-label="Original PDF page"></canvas></div>
-                </section>
-            @endif
-            @if($template->engine === 'fabric')
-                <!-- Fabric Interactive Canvas -->
-                <div class="studio-paper-shadow w-max mx-auto rounded overflow-hidden bg-white">
-                    <canvas id="fabric-canvas"></canvas>
+                    <div class="studio-loader-copy" role="status" aria-live="polite">
+                        <p id="studio-loader-title" class="studio-loader-title">Loading Document Canvas</p>
+                        <p id="studio-loader-subtitle" class="studio-loader-subtitle">Rendering fonts, layout boxes, and artwork...</p>
+                    </div>
                 </div>
-            @else
-                <!-- pdfme / rk_word Container -->
-                <div id="studio-editor-viewport" class="show-field-labels w-full h-full min-h-[850px]"></div>
-            @endif
-        </main>
+            </div>
+
+            <main class="flex-1 min-w-0 studio-canvas-container overflow-auto p-3 sm:p-6 relative">
+                @if($sourcePdf)
+                    <section id="studio-original" class="studio-preview studio-original" hidden data-endpoint="{{ route('admin.document-studio.assets.stream', $sourcePdf) }}" aria-label="Original PDF">
+                        <header><h2>Original PDF</h2><button type="button" data-preview-action="close" aria-label="Close original">✕</button></header>
+                        <div class="studio-preview-toolbar">
+                            <button type="button" data-preview-action="previous" disabled>Previous</button>
+                            <button type="button" data-preview-action="next" disabled>Next</button>
+                            <button type="button" data-preview-action="fit" disabled>Fit width</button>
+                        </div>
+                        <p data-preview-status role="status" aria-live="polite"></p>
+                        <div data-preview-body><canvas hidden aria-label="Original PDF page"></canvas></div>
+                    </section>
+                @endif
+                @if($template->engine === 'fabric')
+                    <!-- Fabric Interactive Canvas -->
+                    <div class="studio-paper-shadow w-max mx-auto rounded overflow-hidden bg-white">
+                        <canvas id="fabric-canvas"></canvas>
+                    </div>
+                @else
+                    <!-- pdfme / rk_word Container -->
+                    <div id="studio-editor-viewport" class="show-field-labels w-full h-full min-h-[850px]"></div>
+                @endif
+            </main>
+        </div>
 
         <!-- Right Sidebar: Properties & Page Settings (Used predominantly in Fabric free-layout mode) -->
         @if($template->engine === 'fabric')
@@ -469,6 +512,7 @@
 </div>
 
 @include('admin.document-studio.preview')
+@include('admin.document-studio.partials.confirm-dialog')
 <livewire:document-studio-feedback />
 
 <!-- Publish Version Modal -->

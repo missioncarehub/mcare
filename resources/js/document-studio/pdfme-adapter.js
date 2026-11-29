@@ -145,6 +145,7 @@ export class PdfmeAdapter {
 
         this.refreshTextFields = installTextFields(this, document.getElementById('pdfme-text-tools'));
         this.installFieldLabels();
+        this.installCanvasLoadingWatcher();
         this.options.onFieldsChange?.(this.getTextFields());
         this.designer.onChangeTemplate((updated) => {
             this.refreshTextFields?.();
@@ -190,16 +191,46 @@ export class PdfmeAdapter {
         }
     }
 
+    isCanvasReadyNow() {
+        if (!this.container) return false;
+        if (this.container.querySelector('.pdfme-designer-background svg.lucide-loader-circle')) {
+            return false;
+        }
+        const paper = this.container.querySelector('.pdfme-designer-background');
+        if (paper && paper.getBoundingClientRect().width > 40) {
+            return Boolean(paper.querySelector('canvas, img, .selectable') || paper.children.length > 0);
+        }
+        return Boolean(this.container.querySelector('canvas, .selectable'));
+    }
+
+    installCanvasLoadingWatcher() {
+        if (!this.container) return;
+        let lastLoading = false;
+        this.canvasStateObserver?.disconnect();
+        this.canvasStateObserver = new MutationObserver(() => {
+            const pdfmeSpinning = Boolean(this.container?.querySelector('.pdfme-designer-background svg.lucide-loader-circle'));
+            if (pdfmeSpinning && !lastLoading) {
+                lastLoading = true;
+                this.options.onCanvasLoading?.(true);
+            } else if (!pdfmeSpinning && lastLoading && this.isCanvasReadyNow()) {
+                lastLoading = false;
+                window.requestAnimationFrame(() => this.options.onCanvasLoading?.(false));
+            }
+        });
+        this.canvasStateObserver.observe(this.container, { childList: true, subtree: true });
+    }
+
     waitForCanvasReady() {
-        if (!this.container || this.container.querySelector('canvas, .selectable')) {
+        if (this.isCanvasReadyNow()) {
             return Promise.resolve();
         }
         return new Promise((resolve) => {
             let done = false;
-            const obs = new MutationObserver(() => {
-                if (this.container.querySelector('canvas, .selectable')) finish();
-            });
-            const timer = setTimeout(() => finish(), 1500);
+            const check = () => {
+                if (!done && this.isCanvasReadyNow()) finish();
+            };
+            const obs = new MutationObserver(check);
+            const timer = setTimeout(() => finish(), 4000);
             function finish() {
                 if (done) return;
                 done = true;
@@ -484,6 +515,8 @@ export class PdfmeAdapter {
     destroy() {
         this.labelObserver?.disconnect();
         this.labelObserver = null;
+        this.canvasStateObserver?.disconnect();
+        this.canvasStateObserver = null;
         if (this.designer) {
             this.designer.destroy();
             this.designer = null;

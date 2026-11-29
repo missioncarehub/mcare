@@ -27,6 +27,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -75,18 +76,65 @@ class DocumentStudioController extends Controller
         $selectedProgram = $selectedProgramId ? $programs->firstWhere('id', $selectedProgramId) : null;
         $publishedDesigns = $this->studioService->getPublishedDesignsSummary($selectedProgramId);
 
-        $query = DocumentTemplate::query()
-            ->with(['activeVersion', 'trainingProgram', 'createdBy'])
+        $draftScope = $request->query('draft_scope', 'working');
+        if (! in_array($draftScope, ['working', 'all'], true)) {
+            $draftScope = 'working';
+        }
+
+        $draftProgramId = $request->filled('program_id')
+            ? (int) $request->query('program_id')
+            : ($request->filled('training_program_id')
+                ? (int) $request->query('training_program_id')
+                : null);
+
+        $baseDraftQuery = DocumentTemplate::query()
+            ->with([
+                'activeVersion:id,document_template_id,version_number,editor_state,created_at,published_at',
+                'trainingProgram:id,name,code',
+                'createdBy:id,name',
+            ])
+            ->withCount('versions')
             ->whereIn('document_kind', [DocumentTemplate::KIND_COTC, DocumentTemplate::KIND_TOR])
-            ->orderByDesc('updated_at')
+            ->orderByRaw('COALESCE(draft_updated_at, updated_at) DESC')
             ->orderByDesc('id');
+
+        $templateColumns = [
+            'id',
+            'name',
+            'slug',
+            'document_kind',
+            'engine',
+            'training_program_id',
+            'active_version_id',
+            'is_active',
+            'is_system_default',
+            'draft_revision',
+            'draft_state',
+            'draft_updated_at',
+            'updated_at',
+            'created_by_id',
+        ];
+
+        $isUnpublishedDraft = static fn (DocumentTemplate $tmpl): bool => ! $tmpl->is_system_default
+            && $tmpl->active_version_id === null
+            && (int) ($tmpl->versions_count ?? 0) === 0;
+
+        $isWorkingDraft = fn (DocumentTemplate $tmpl): bool => $isUnpublishedDraft($tmpl)
+            || $this->hasUnsavedDraftEdits($tmpl);
+
+        $draftCount = (clone $baseDraftQuery)
+            ->get($templateColumns)
+            ->filter($isWorkingDraft)
+            ->count();
+
+        $query = clone $baseDraftQuery;
 
         if ($request->filled('kind')) {
             $query->where('document_kind', $request->query('kind'));
         }
 
-        if ($selectedProgramId) {
-            $query->where('training_program_id', $selectedProgramId);
+        if ($draftProgramId) {
+            $query->where('training_program_id', $draftProgramId);
         }
 
         if ($request->filled('search')) {
@@ -97,10 +145,51 @@ class DocumentStudioController extends Controller
             });
         }
 
-        $templates = $query->paginate(12)->withQueryString();
-        $draftCount = DocumentTemplate::query()
-            ->whereIn('document_kind', [DocumentTemplate::KIND_COTC, DocumentTemplate::KIND_TOR])
-            ->count();
+        if ($draftScope === 'working') {
+            $matchedDrafts = $query->get($templateColumns)->filter($isWorkingDraft)->values();
+            $page = max(1, (int) $request->query('page', 1));
+            $perPage = 12;
+            $templates = new LengthAwarePaginator(
+                $matchedDrafts->forPage($page, $perPage)->values(),
+                $matchedDrafts->count(),
+                $perPage,
+                $page,
+                ['path' => $request->url(), 'query' => $request->query()]
+            );
+        } else {
+            $templates = $query->paginate(12, $templateColumns)->withQueryString();
+        }
+
+        $draftMeta = [];
+        foreach ($templates as $tmpl) {
+            $hasUnsaved = $this->hasUnsavedDraftEdits($tmpl);
+            $isUnpublished = $isUnpublishedDraft($tmpl);
+            $canDiscard = $isUnpublished;
+            $canReset = $tmpl->activeVersion !== null && $hasUnsaved;
+
+            if ($isUnpublished) {
+                $statusLabel = 'Unpublished Draft';
+                $statusClass = 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300';
+            } elseif ($tmpl->is_active && $hasUnsaved) {
+                $statusLabel = 'Active v'.($tmpl->activeVersion?->version_number ?? 1).' · Unsaved Edits';
+                $statusClass = 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-300';
+            } elseif ($tmpl->is_active) {
+                $statusLabel = 'Active v'.($tmpl->activeVersion?->version_number ?? 1);
+                $statusClass = 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300';
+            } else {
+                $statusLabel = 'Archived v'.($tmpl->activeVersion?->version_number ?? max(1, (int) $tmpl->versions_count));
+                $statusClass = 'bg-stone-100 text-stone-600 dark:bg-stone-800 dark:text-stone-300';
+            }
+
+            $draftMeta[$tmpl->id] = [
+                'is_unpublished' => $isUnpublished,
+                'has_unsaved_edits' => $hasUnsaved,
+                'can_discard' => $canDiscard,
+                'can_reset' => $canReset,
+                'status_label' => $statusLabel,
+                'status_class' => $statusClass,
+            ];
+        }
 
         $previewFallbacks = [];
         foreach ($publishedDesigns as $kind => $info) {
@@ -130,6 +219,8 @@ class DocumentStudioController extends Controller
 
         return view('admin.document-studio.index', [
             'templates' => $templates,
+            'draftMeta' => $draftMeta,
+            'draftScope' => $draftScope,
             'programs' => $programs,
             'selectedProgram' => $selectedProgram,
             'selectedProgramId' => $selectedProgramId,
@@ -352,6 +443,7 @@ class DocumentStudioController extends Controller
         return view('admin.document-studio.editor', [
             'template' => $template,
             'activeVersion' => $template->activeVersion,
+            'hasPublishedHistory' => $template->versions()->exists(),
             'assets' => $template->assets->where('type', '!=', DocumentAsset::TYPE_PDF_SOURCE),
             'assetUrls' => $template->assets->where('type', '!=', DocumentAsset::TYPE_PDF_SOURCE)->values()->map(fn ($asset) => ['id' => $asset->id, 'url' => route('admin.document-studio.assets.stream', $asset, false)]),
             'placeholders' => $placeholders,
@@ -359,6 +451,57 @@ class DocumentStudioController extends Controller
             'capabilities' => $capabilities,
             'audit' => $this->studioService->auditTemplate($template),
         ]);
+    }
+
+    public function resetDraft(Request $request, DocumentTemplate $template): RedirectResponse
+    {
+        $this->authorize('update', $template);
+
+        $updated = $this->studioService->resetDraftToPublished($template, $request->user());
+        $this->forgetPreviewCache($updated);
+
+        return back()->with('saved', 'Draft edits reverted to the active published version.');
+    }
+
+    public function destroy(Request $request, DocumentTemplate $template): RedirectResponse
+    {
+        $this->authorize('delete', $template);
+
+        $programId = $template->training_program_id;
+        $this->forgetPreviewCache($template);
+        $this->studioService->discardDraft($template, $request->user());
+
+        if (str_contains((string) url()->previous(), '/edit')) {
+            return redirect()
+                ->route('admin.document-studio.index', array_filter([
+                    'view' => 'drafts',
+                    'program_id' => $programId,
+                ]))
+                ->with('saved', 'Working draft discarded.');
+        }
+
+        return back()->with('saved', 'Working draft discarded.');
+    }
+
+    private function hasUnsavedDraftEdits(DocumentTemplate $template): bool
+    {
+        if (! $template->activeVersion) {
+            return false;
+        }
+
+        $draft = $template->draft_state ?? [];
+        $published = $template->activeVersion->editor_state ?? [];
+        unset($draft['_asset_integrity'], $published['_asset_integrity']);
+
+        return $draft !== [] && $draft != $published;
+    }
+
+    private function forgetPreviewCache(DocumentTemplate $template): void
+    {
+        Cache::store('file')->forget("document-studio:preview:tpl:{$template->id}:draft");
+        if ($template->active_version_id) {
+            Cache::store('file')->forget("document-studio:preview:tpl:{$template->id}:v{$template->active_version_id}");
+        }
     }
 
     public function saveDraft(SaveDraftRequest $request, DocumentTemplate $template): JsonResponse
@@ -371,6 +514,7 @@ class DocumentStudioController extends Controller
             (int) $validated['draft_revision'],
             $request->user()
         );
+        $this->forgetPreviewCache($updated);
 
         return response()->json([
             'success' => true,
@@ -409,6 +553,9 @@ class DocumentStudioController extends Controller
             $clientRevision,
         );
 
+        $freshTemplate = $template->fresh();
+        $this->forgetPreviewCache($freshTemplate);
+
         return response()->json([
             'success' => true,
             'version' => [
@@ -417,8 +564,8 @@ class DocumentStudioController extends Controller
                 'sha256' => $version->sha256,
                 'created_at' => $version->created_at->format('M j, Y g:i A'),
             ],
-            'active_version_id' => $template->fresh()->active_version_id,
-            'draft_revision' => $template->fresh()->draft_revision,
+            'active_version_id' => $freshTemplate->active_version_id,
+            'draft_revision' => $freshTemplate->draft_revision,
         ]);
     }
 

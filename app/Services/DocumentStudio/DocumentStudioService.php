@@ -11,6 +11,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
 class DocumentStudioService
@@ -268,6 +269,82 @@ class DocumentStudioService
                 AdminActivityLog::record($user, 'admin.document-studio.version-activated', $version, [
                     'template_id' => $locked->id,
                     'version_number' => $version->version_number,
+                ]);
+            }
+
+            return $locked->fresh(['activeVersion']);
+        });
+    }
+
+    /**
+     * Permanently discard an unpublished working draft template and its private assets.
+     */
+    public function discardDraft(DocumentTemplate $template, ?User $user = null): void
+    {
+        $assetsToDelete = [];
+
+        DB::transaction(function () use ($template, $user, &$assetsToDelete): void {
+            $locked = DocumentTemplate::query()->lockForUpdate()->findOrFail($template->id);
+
+            if ($locked->is_system_default || $locked->active_version_id !== null || $locked->versions()->exists()) {
+                throw ValidationException::withMessages([
+                    'template' => 'Published or system templates cannot be deleted. Revert draft edits instead.',
+                ]);
+            }
+
+            foreach ($locked->assets()->get(['id', 'disk', 'file_path']) as $asset) {
+                $assetsToDelete[] = [$asset->disk, $asset->file_path];
+                $asset->delete();
+            }
+
+            if ($user) {
+                AdminActivityLog::record($user, 'admin.document-studio.draft-discarded', $locked, [
+                    'template_id' => $locked->id,
+                    'name' => $locked->name,
+                    'kind' => $locked->document_kind,
+                    'program_id' => $locked->training_program_id,
+                ]);
+            }
+
+            $locked->delete();
+        });
+
+        foreach ($assetsToDelete as [$disk, $filePath]) {
+            if (filled($filePath)) {
+                Storage::disk($disk ?: AssetSecurityService::DISK)->delete($filePath);
+            }
+        }
+    }
+
+    /**
+     * Revert unsaved working draft edits back to the template's active published version.
+     */
+    public function resetDraftToPublished(DocumentTemplate $template, ?User $user = null): DocumentTemplate
+    {
+        return DB::transaction(function () use ($template, $user): DocumentTemplate {
+            $locked = DocumentTemplate::query()->lockForUpdate()->with('activeVersion')->findOrFail($template->id);
+
+            $activeVersion = $locked->activeVersion;
+            if (! $activeVersion) {
+                throw ValidationException::withMessages([
+                    'template' => 'Only templates with a published version can be reverted. Discard the draft to remove it.',
+                ]);
+            }
+
+            $restoredState = $activeVersion->editor_state ?? [];
+            unset($restoredState['_asset_integrity']);
+
+            $locked->update([
+                'draft_state' => $restoredState,
+                'draft_revision' => $locked->draft_revision + 1,
+                'draft_updated_at' => now(),
+                'updated_by_id' => $user?->id,
+            ]);
+
+            if ($user) {
+                AdminActivityLog::record($user, 'admin.document-studio.draft-reset', $locked, [
+                    'template_id' => $locked->id,
+                    'reverted_to_version' => $activeVersion->version_number,
                 ]);
             }
 

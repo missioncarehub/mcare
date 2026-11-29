@@ -69,7 +69,7 @@
                 <x-dashboard-icon name="award" class="w-4 h-4" />
                 <span>Active Credentials</span>
             </a>
-            <a href="{{ route('admin.document-studio.index', array_filter(['view' => 'drafts', 'program_id' => $selectedProgramId])) }}"
+            <a href="{{ route('admin.document-studio.index', ['view' => 'drafts']) }}"
                class="inline-flex items-center gap-2 min-h-[44px] px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors {{ $activeView === 'drafts' ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400 dark:border-indigo-400' : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200' }}">
                 <x-dashboard-icon name="pencil" class="w-4 h-4" />
                 <span>Working Drafts ({{ $draftCount }})</span>
@@ -273,6 +273,36 @@
                                 @endif
                             </div>
                             <div class="flex items-center gap-1">
+                                @if($latestDraft && ! $latestDraft->is_system_default && ! $latestDraft->is_active && $latestDraft->active_version_id === null)
+                                    <form method="POST"
+                                          action="{{ route('admin.document-studio.destroy', $latestDraft) }}"
+                                          data-studio-confirm
+                                          data-confirm-title="Discard Unpublished Draft?"
+                                          data-confirm-message="This discards the unpublished {{ strtoupper($kind) }} draft and restores the active published preview."
+                                          data-confirm-accept="Discard Draft">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit"
+                                                class="p-2 text-red-500 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 rounded-lg hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors"
+                                                title="Discard unpublished draft" style="min-width:44px;min-height:44px;display:flex;align-items:center;justify-content:center">
+                                            <x-dashboard-icon name="trash-2" class="w-4 h-4" />
+                                        </button>
+                                    </form>
+                                @elseif($latestDraft && $latestDraft->activeVersion)
+                                    <form method="POST"
+                                          action="{{ route('admin.document-studio.reset-draft', $latestDraft) }}"
+                                          data-studio-confirm
+                                          data-confirm-title="Revert Unsaved Edits?"
+                                          data-confirm-message="Revert unsaved {{ strtoupper($kind) }} draft changes back to published v{{ $latestDraft->activeVersion->version_number }}?"
+                                          data-confirm-accept="Revert Draft">
+                                        @csrf
+                                        <button type="submit"
+                                                class="p-2 text-amber-600 hover:text-amber-800 dark:text-amber-400 dark:hover:text-amber-300 rounded-lg hover:bg-amber-50 dark:hover:bg-amber-950/40 transition-colors"
+                                                title="Revert draft edits to v{{ $latestDraft->activeVersion->version_number }}" style="min-width:44px;min-height:44px;display:flex;align-items:center;justify-content:center">
+                                            <x-dashboard-icon name="rotate-ccw" class="w-4 h-4" />
+                                        </button>
+                                    </form>
+                                @endif
                                 <a href="{{ route('admin.document-studio.versions', $effective) }}"
                                    class="p-2 text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white rounded-lg hover:bg-gray-200 dark:hover:bg-gray-800 transition-colors"
                                    title="Version History" style="min-width:44px;min-height:44px;display:flex;align-items:center;justify-content:center">
@@ -307,7 +337,7 @@
         <div class="space-y-6">
             <!-- Search & Filters -->
             <div class="bg-white dark:bg-gray-850 p-4 rounded-xl border border-gray-200 dark:border-gray-800 shadow-xs">
-                <form method="GET" action="{{ route('admin.document-studio.index') }}" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 items-end">
+                <form method="GET" action="{{ route('admin.document-studio.index') }}" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 items-end">
                     <input type="hidden" name="view" value="drafts">
 
                     <!-- Search -->
@@ -324,6 +354,15 @@
                                 <x-dashboard-icon name="magnifying-glass" class="w-4 h-4 text-gray-400" />
                             </div>
                         </div>
+                    </div>
+
+                    <!-- Scope Filter -->
+                    <div>
+                        <label for="draft_scope" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Draft Scope</label>
+                        <select id="draft_scope" name="draft_scope" class="w-full text-xs rounded-lg border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-white py-2 px-3 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 min-h-[44px]">
+                            <option value="working" @selected(($draftScope ?? 'working') === 'working')>Working Drafts Only</option>
+                            <option value="all" @selected(($draftScope ?? 'working') === 'all')>All &amp; Published Archive</option>
+                        </select>
                     </div>
 
                     <!-- Kind Filter (COTC and TOR only) -->
@@ -353,7 +392,7 @@
                         <button type="submit" class="flex-1 px-4 py-2 text-xs font-semibold rounded-lg text-white bg-indigo-600 hover:bg-indigo-700 transition-colors min-h-[44px]">
                             Filter
                         </button>
-                        @if(request()->hasAny(['search', 'kind', 'program_id']))
+                        @if(request()->hasAny(['search', 'kind', 'program_id', 'draft_scope']))
                             <a href="{{ route('admin.document-studio.index', ['view' => 'drafts']) }}" class="px-3 py-2 text-xs font-medium rounded-lg text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors min-h-[44px] flex items-center justify-center">
                                 Reset
                             </a>
@@ -364,16 +403,18 @@
 
             <!-- Templates Grid -->
             @if($templates->isEmpty())
-                <div class="p-12 text-center bg-white dark:bg-gray-850 rounded-2xl border border-gray-200 dark:border-gray-800">
+                <div class="p-12 text-center bg-white dark:bg-gray-850 rounded-2xl border border-gray-200 dark:border-gray-800 space-y-2">
                     <x-dashboard-icon name="award" class="mx-auto h-12 w-12 text-gray-300 dark:text-gray-600" />
-                    <h3 class="mt-3 text-sm font-bold text-gray-900 dark:text-white">No document drafts found</h3>
-                    <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Create a draft from an active template or customize for a program above.</p>
+                    <h3 class="mt-3 text-sm font-bold text-gray-900 dark:text-white">No active working drafts</h3>
+                    <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Open a template from Active Credentials to start editing a draft, or switch Draft Scope to View Published Archive.</p>
                 </div>
             @else
                 <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                     @foreach($templates as $tmpl)
                         @php
                             $draftPreviewUrl = route('admin.document-studio.preview', ['template' => $tmpl, 'mode' => 'draft'], false);
+                            $meta = $draftMeta[$tmpl->id] ?? ['status_label' => 'Draft', 'status_class' => 'bg-stone-100 text-stone-600 dark:bg-stone-800 dark:text-stone-300', 'can_discard' => false, 'can_reset' => false];
+                            $lastModified = $tmpl->draft_updated_at ?? $tmpl->updated_at;
                         @endphp
                         <div class="bg-white dark:bg-gray-850 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-xs hover:border-indigo-300 dark:hover:border-indigo-700 transition-all flex flex-col justify-between overflow-hidden">
                             <div class="p-5">
@@ -383,8 +424,8 @@
                                         @else bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300 @endif">
                                         {{ strtoupper($tmpl->document_kind) }}
                                     </span>
-                                    <div class="flex items-center gap-1.5">
-                                        <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium bg-stone-100 text-stone-600 dark:bg-stone-800 dark:text-stone-300">Draft</span>
+                                    <div class="flex items-center flex-wrap justify-end gap-1.5">
+                                        <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold {{ $meta['status_class'] }}">{{ $meta['status_label'] }}</span>
                                         @if($tmpl->is_system_default)
                                             <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300">Default</span>
                                         @endif
@@ -410,8 +451,8 @@
                                         <span class="font-bold text-gray-800 dark:text-gray-200">rev {{ $tmpl->draft_revision }}</span>
                                     </div>
                                     <div class="flex justify-between items-center">
-                                        <span>Updated:</span>
-                                        <span>{{ $tmpl->updated_at->diffForHumans() }}</span>
+                                        <span>Last saved:</span>
+                                        <span>{{ $lastModified?->diffForHumans() ?? '—' }}</span>
                                     </div>
                                 </div>
                             </div>
@@ -429,6 +470,36 @@
                                        title="Export JSON" style="min-width:44px;min-height:44px;display:flex;align-items:center;justify-content:center">
                                         <x-dashboard-icon name="download" class="w-4 h-4" />
                                     </a>
+                                    @if($meta['can_discard'])
+                                        <form method="POST"
+                                              action="{{ route('admin.document-studio.destroy', $tmpl) }}"
+                                              data-studio-confirm
+                                              data-confirm-title="Discard Working Draft?"
+                                              data-confirm-message="Permanently delete &ldquo;{{ $tmpl->name }}&rdquo; and its temporary draft assets? This cannot be undone."
+                                              data-confirm-accept="Discard Draft">
+                                            @csrf
+                                            @method('DELETE')
+                                            <button type="submit"
+                                                    class="p-1.5 text-red-500 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 rounded-md hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors"
+                                                    aria-label="Discard draft" title="Discard unpublished draft" style="min-width:44px;min-height:44px;display:flex;align-items:center;justify-content:center">
+                                                <x-dashboard-icon name="trash-2" class="w-4 h-4" />
+                                            </button>
+                                        </form>
+                                    @elseif($meta['can_reset'])
+                                        <form method="POST"
+                                              action="{{ route('admin.document-studio.reset-draft', $tmpl) }}"
+                                              data-studio-confirm
+                                              data-confirm-title="Revert Unsaved Edits?"
+                                              data-confirm-message="Discard unsaved draft changes on &ldquo;{{ $tmpl->name }}&rdquo; and revert back to v{{ $tmpl->activeVersion?->version_number ?? 1 }}?"
+                                              data-confirm-accept="Revert Edits">
+                                            @csrf
+                                            <button type="submit"
+                                                    class="p-1.5 text-amber-600 hover:text-amber-800 dark:text-amber-400 dark:hover:text-amber-300 rounded-md hover:bg-amber-50 dark:hover:bg-amber-950/40 transition-colors"
+                                                    aria-label="Revert draft edits" title="Revert draft edits to published version" style="min-width:44px;min-height:44px;display:flex;align-items:center;justify-content:center">
+                                                <x-dashboard-icon name="rotate-ccw" class="w-4 h-4" />
+                                            </button>
+                                        </form>
+                                    @endif
                                 </div>
 
                                 <a href="{{ route('admin.document-studio.edit', $tmpl) }}"
@@ -478,4 +549,5 @@
     </div>
 </div>
 @include('admin.document-studio.preview')
+@include('admin.document-studio.partials.confirm-dialog')
 @endsection

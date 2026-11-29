@@ -637,6 +637,10 @@ Route::middleware('throttle:global-web')->group(function () {
                     Route::get('/{template}/edit', [DocumentStudioController::class, 'edit'])->name('edit');
                     Route::post('/{template}/start-draft', [DocumentStudioController::class, 'startDraft'])
                         ->middleware('throttle:sensitive-mutation')->name('start-draft');
+                    Route::post('/{template}/reset-draft', [DocumentStudioController::class, 'resetDraft'])
+                        ->middleware('throttle:sensitive-mutation')->name('reset-draft');
+                    Route::delete('/{template}', [DocumentStudioController::class, 'destroy'])
+                        ->middleware('throttle:sensitive-mutation')->name('destroy');
                     Route::post('/{template}/import-docx', [DocumentStudioController::class, 'importDocx'])
                         ->middleware('throttle:sensitive-mutation')->name('import-docx');
                     Route::match(['patch', 'post'], '/{template}/draft', [DocumentStudioController::class, 'saveDraft'])

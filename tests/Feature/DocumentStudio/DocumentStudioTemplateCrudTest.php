@@ -198,4 +198,193 @@ class DocumentStudioTemplateCrudTest extends TestCase
             'document_kind' => 'cotc',
         ]);
     }
+
+    public function test_working_drafts_tab_filters_untouched_published_and_surfaces_modified_or_unpublished_drafts(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        RolePermissionMatrix::syncUser($admin);
+
+        $unpublished = DocumentTemplate::create([
+            'name' => 'Scratch Certificate Draft',
+            'slug' => 'scratch-certificate-draft',
+            'document_kind' => DocumentTemplate::KIND_COTC,
+            'engine' => DocumentTemplate::ENGINE_PDFME,
+            'draft_revision' => 1,
+            'draft_state' => [
+                'schemas' => [[['name' => 'trainee_name', 'type' => 'text']]],
+            ],
+        ]);
+
+        $cleanPublished = DocumentTemplate::create([
+            'name' => 'Clean Published Certificate',
+            'slug' => 'clean-published-certificate',
+            'document_kind' => DocumentTemplate::KIND_COTC,
+            'engine' => DocumentTemplate::ENGINE_PDFME,
+            'is_active' => true,
+            'draft_revision' => 1,
+            'draft_state' => [
+                'schemas' => [[['name' => 'trainee_name', 'type' => 'text']]],
+            ],
+        ]);
+
+        $this->actingAs($admin)->postJson(route('admin.document-studio.publish', $cleanPublished), [
+            'changelog' => 'Initial active release',
+            'make_active' => true,
+            'draft_revision' => 1,
+        ])->assertOk();
+
+        $dirtyPublished = DocumentTemplate::create([
+            'name' => 'Modified Published Certificate',
+            'slug' => 'modified-published-certificate',
+            'document_kind' => DocumentTemplate::KIND_TOR,
+            'engine' => DocumentTemplate::ENGINE_PDFME,
+            'is_active' => true,
+            'draft_revision' => 1,
+            'draft_state' => [
+                'schemas' => [[
+                    ['name' => 'trainee_name', 'type' => 'text'],
+                    ['name' => 'training_program', 'type' => 'text'],
+                    ['name' => 'tor_competencies', 'type' => 'table'],
+                ]],
+            ],
+        ]);
+
+        $this->actingAs($admin)->postJson(route('admin.document-studio.publish', $dirtyPublished), [
+            'changelog' => 'Initial TOR release',
+            'make_active' => true,
+            'draft_revision' => 1,
+        ])->assertOk();
+
+        $dirtyPublished->refresh();
+        $this->actingAs($admin)->patchJson(route('admin.document-studio.draft.save', $dirtyPublished), [
+            'draft_revision' => $dirtyPublished->draft_revision,
+            'draft_state' => [
+                'schemas' => [[
+                    ['name' => 'trainee_name', 'type' => 'text'],
+                    ['name' => 'training_program', 'type' => 'text'],
+                    ['name' => 'tor_competencies', 'type' => 'table'],
+                    ['name' => 'issued_date', 'type' => 'text'],
+                ]],
+            ],
+        ])->assertOk();
+
+        $workingView = $this->actingAs($admin)->get(route('admin.document-studio.index', ['view' => 'drafts']));
+        $workingView->assertOk()
+            ->assertSee('Scratch Certificate Draft')
+            ->assertSee('Unpublished Draft')
+            ->assertSee('Modified Published Certificate')
+            ->assertSee('Unsaved Edits')
+            ->assertDontSee('Clean Published Certificate');
+
+        $allView = $this->actingAs($admin)->get(route('admin.document-studio.index', [
+            'view' => 'drafts',
+            'draft_scope' => 'all',
+        ]));
+        $allView->assertOk()
+            ->assertSee('Scratch Certificate Draft')
+            ->assertSee('Modified Published Certificate')
+            ->assertSee('Clean Published Certificate');
+    }
+
+    public function test_admin_can_discard_unpublished_draft_but_cannot_delete_published_template(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        RolePermissionMatrix::syncUser($admin);
+
+        $unpublished = DocumentTemplate::create([
+            'name' => 'Discardable Draft',
+            'slug' => 'discardable-draft',
+            'document_kind' => DocumentTemplate::KIND_COTC,
+            'engine' => DocumentTemplate::ENGINE_PDFME,
+            'draft_revision' => 1,
+            'draft_state' => ['schemas' => [[]]],
+        ]);
+
+        $deleteDraftResponse = $this->actingAs($admin)
+            ->from(route('admin.document-studio.edit', $unpublished))
+            ->delete(route('admin.document-studio.destroy', $unpublished));
+        $deleteDraftResponse->assertRedirect(route('admin.document-studio.index', ['view' => 'drafts']));
+        $deleteDraftResponse->assertSessionHasNoErrors();
+        $this->assertDatabaseMissing('document_templates', ['id' => $unpublished->id]);
+
+        $published = DocumentTemplate::create([
+            'name' => 'Protected Published Template',
+            'slug' => 'protected-published-template',
+            'document_kind' => DocumentTemplate::KIND_TOR,
+            'engine' => DocumentTemplate::ENGINE_PDFME,
+            'is_active' => true,
+            'draft_revision' => 1,
+            'draft_state' => [
+                'schemas' => [[
+                    ['name' => 'trainee_name', 'type' => 'text'],
+                    ['name' => 'training_program', 'type' => 'text'],
+                    ['name' => 'tor_competencies', 'type' => 'table'],
+                ]],
+            ],
+        ]);
+
+        $this->actingAs($admin)->postJson(route('admin.document-studio.publish', $published), [
+            'changelog' => 'Locked version',
+            'make_active' => true,
+            'draft_revision' => 1,
+        ])->assertOk();
+
+        $this->actingAs($admin)
+            ->delete(route('admin.document-studio.destroy', $published))
+            ->assertRedirect()
+            ->assertSessionHasErrors('template');
+
+        $this->actingAs($admin)
+            ->deleteJson(route('admin.document-studio.destroy', $published))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['template']);
+
+        $this->assertDatabaseHas('document_templates', ['id' => $published->id]);
+    }
+
+    public function test_admin_can_reset_modified_published_draft_back_to_active_version(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        RolePermissionMatrix::syncUser($admin);
+
+        $publishedState = [
+            'schemas' => [[['name' => 'trainee_name', 'type' => 'text', 'text' => 'Original']]],
+        ];
+
+        $template = DocumentTemplate::create([
+            'name' => 'Revertable Certificate',
+            'slug' => 'revertable-certificate',
+            'document_kind' => DocumentTemplate::KIND_COTC,
+            'engine' => DocumentTemplate::ENGINE_PDFME,
+            'is_active' => true,
+            'draft_revision' => 1,
+            'draft_state' => $publishedState,
+        ]);
+
+        $this->actingAs($admin)->postJson(route('admin.document-studio.publish', $template), [
+            'changelog' => 'Baseline v1',
+            'make_active' => true,
+            'draft_revision' => 1,
+        ])->assertOk();
+
+        $template->refresh();
+        $dirtyState = [
+            'schemas' => [[['name' => 'trainee_name', 'type' => 'text', 'text' => 'Dirty Unsaved Edit']]],
+        ];
+
+        $this->actingAs($admin)->patchJson(route('admin.document-studio.draft.save', $template), [
+            'draft_revision' => $template->draft_revision,
+            'draft_state' => $dirtyState,
+        ])->assertOk();
+
+        $resetResponse = $this->actingAs($admin)->post(route('admin.document-studio.reset-draft', $template));
+        $resetResponse->assertRedirect();
+
+        $template->refresh();
+        $this->assertSame($publishedState, $template->draft_state);
+
+        $this->actingAs($admin)->get(route('admin.document-studio.index', ['view' => 'drafts']))
+            ->assertOk()
+            ->assertDontSee('Revertable Certificate');
+    }
 }

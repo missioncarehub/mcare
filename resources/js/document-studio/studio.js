@@ -28,6 +28,7 @@ class DocumentStudioApp {
         this.isSaving = false;
         this.autosaveTimer = null;
         this.loaderDepth = document.getElementById('studio-loading-overlay') ? 1 : 0;
+        this.canvasSyncActive = false;
 
         this.init();
     }
@@ -103,6 +104,15 @@ class DocumentStudioApp {
             onChange: (updatedState) => this.handleStateChange(updatedState),
             onSelect: (selectedProps) => this.handleObjectSelection(selectedProps),
             onFieldsChange: (fields) => this.syncPdfmeFontEditor(fields),
+            onCanvasLoading: (isLoading) => {
+                if (isLoading && !this.canvasSyncActive) {
+                    this.canvasSyncActive = true;
+                    this.showStudioLoader('Loading Document Canvas...', 'Rendering updated pages and artwork inside the editor...');
+                } else if (!isLoading && this.canvasSyncActive) {
+                    this.canvasSyncActive = false;
+                    this.hideStudioLoader();
+                }
+            },
             assets: this.config.assets || [],
             endpoints: this.config.endpoints,
         };
@@ -321,6 +331,12 @@ class DocumentStudioApp {
             }
             const versionLabel = document.getElementById('active-version-number');
             if (makeActive && versionLabel) versionLabel.textContent = `v${data.version.version_number}`;
+            const lifecycleBadge = document.getElementById('studio-doc-lifecycle-badge');
+            if (lifecycleBadge) {
+                lifecycleBadge.textContent = makeActive
+                    ? `Published v${data.version.version_number}`
+                    : `v${data.version.version_number} (Saved)`;
+            }
             document.getElementById('publish-modal')?.classList.add('hidden');
             notifyStudio(`Version ${data.version.version_number} is published.${makeActive ? ' It is now the active design.' : ''}`, 'success', 'Version published');
             return data;

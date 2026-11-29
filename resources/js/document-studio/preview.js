@@ -335,10 +335,59 @@ async function renderLiveThumbnails() {
     }));
 }
 
+function initConfirmDialogs() {
+    const dialog = document.getElementById('studio-confirm-modal');
+    if (!dialog || dialog.dataset.bound === '1') return;
+    dialog.dataset.bound = '1';
+
+    const titleEl = document.getElementById('studio-confirm-title');
+    const messageEl = document.getElementById('studio-confirm-message');
+    const acceptBtn = document.getElementById('studio-confirm-accept');
+    let pendingForm = null;
+
+    if (!('closedBy' in HTMLDialogElement.prototype)) {
+        const outside = (e) => {
+            const r = dialog.getBoundingClientRect();
+            return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+        };
+        let pressedOutside = false;
+        dialog.addEventListener('pointerdown', (e) => { pressedOutside = outside(e); });
+        dialog.addEventListener('pointerup', (e) => { if (pressedOutside && outside(e)) dialog.close(''); });
+    }
+
+    dialog.addEventListener('close', () => {
+        const confirmed = dialog.returnValue === 'confirm';
+        dialog.returnValue = '';
+        const form = pendingForm;
+        pendingForm = null;
+        if (confirmed && form) {
+            form.dataset.studioConfirmed = '1';
+            form.requestSubmit ? form.requestSubmit() : form.submit();
+        }
+    });
+
+    document.addEventListener('submit', (event) => {
+        const form = event.target;
+        if (!(form instanceof HTMLFormElement) || !form.hasAttribute('data-studio-confirm')) return;
+        if (form.dataset.studioConfirmed === '1') {
+            delete form.dataset.studioConfirmed;
+            return;
+        }
+        event.preventDefault();
+        pendingForm = form;
+        if (titleEl) titleEl.textContent = form.dataset.confirmTitle || 'Confirm Action';
+        if (messageEl) messageEl.textContent = form.dataset.confirmMessage || 'Are you sure you want to continue?';
+        if (acceptBtn) acceptBtn.textContent = form.dataset.confirmAccept || 'Continue';
+        dialog.returnValue = '';
+        dialog.showModal();
+    });
+}
+
 if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => { renderLiveThumbnails(); });
+    document.addEventListener('DOMContentLoaded', () => { renderLiveThumbnails(); initConfirmDialogs(); });
 } else {
     renderLiveThumbnails();
+    initConfirmDialogs();
 }
 
 window.addEventListener('pageshow', (event) => {

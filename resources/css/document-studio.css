@@ -103,7 +103,7 @@
 .studio-loader-overlay {
     position: absolute;
     inset: 0;
-    z-index: 45;
+    z-index: 25;
     display: grid;
     place-items: center;
     padding: 1.5rem;
@@ -117,6 +117,42 @@
         scale ease-out;
     transition-duration: 0.28s;
     transition-behavior: allow-discrete;
+}
+
+/* Suppress @pdfme/ui's built-in Lucide spinner inside the editor pane since MCARE's canvas loader replaces it */
+#studio-editor-viewport .pdfme-designer-background svg.lucide-loader-circle {
+    opacity: 0;
+}
+
+dialog.studio-confirm-dialog {
+    margin: auto;
+    padding: 0;
+    width: min(28rem, calc(100vw - 2rem));
+    border: 1px solid #e2e8f0;
+    border-radius: 1rem;
+    background: #ffffff;
+    color: #0f172a;
+    box-shadow: 0 24px 48px -12px rgba(15, 23, 42, 0.25);
+}
+
+.dark dialog.studio-confirm-dialog {
+    border-color: #334155;
+    background: #1e293b;
+    color: #f8fafc;
+}
+
+dialog.studio-confirm-dialog::backdrop {
+    background: rgb(15 23 42 / 0.6);
+    backdrop-filter: blur(2px);
+}
+
+dialog:modal {
+    overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+    overflow: hidden;
+    overscroll-behavior: contain;
 }
 
 .dark .studio-loader-overlay {

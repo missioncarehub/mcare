@@ -432,16 +432,27 @@ class ProgramSpecificPdfmeTemplateTest extends TestCase
             ->assertSee('data-pdfme-fallback-key="cotc"', false)
             ->assertSee('data-pdfme-fallback-key="tor"', false);
 
-        // Verify Document Studio Designer renders the official textless logo + spinner loading overlay
+        // Verify Document Studio Designer scopes the brand loading overlay to the canvas wrapper (not blocking header/sidebars)
         $editorHtml = $this->actingAs($this->admin)
             ->get(route('admin.document-studio.edit', $workingDraft))
             ->assertOk()
             ->assertSee('id="studio-loading-overlay"', false)
             ->assertSee('studio-loader-spinner', false)
             ->assertSee('assets/mcare-mark-cropped.png', false)
+            ->assertSee('id="studio-doc-lifecycle-badge"', false)
+            ->assertSee('id="studio-confirm-modal"', false)
             ->getContent();
         $this->assertMatchesRegularExpression('/id="studio-loading-overlay"[^>]*studio-loader-overlay/s', $editorHtml);
         $this->assertStringNotContainsString('hidden id="studio-loading-overlay"', $editorHtml);
+
+        $sidebarPos = strpos($editorHtml, 'id="tools-sidebar"');
+        $overlayPos = strpos($editorHtml, 'id="studio-loading-overlay"');
+        $viewportPos = strpos($editorHtml, 'id="studio-editor-viewport"');
+        $this->assertNotFalse($sidebarPos);
+        $this->assertNotFalse($overlayPos);
+        $this->assertNotFalse($viewportPos);
+        $this->assertGreaterThan($sidebarPos, $overlayPos, 'Left sidebar must render outside and before the canvas loading overlay.');
+        $this->assertGreaterThan($overlayPos, $viewportPos, 'Canvas loading overlay must sit inside the main canvas area wrapping the editor viewport.');
     }
 
     public function test_dynamic_bindings_adapt_to_release_action_public_settings_batch_trainer_and_spaced_tokens(): void
