@@ -178,12 +178,15 @@
                 <span class="hidden sm:inline">Preview</span>
             </button>
 
-            <!-- Export Template -->
-            <a href="{{ route('admin.document-studio.export', $template) }}"
-               class="min-h-[44px] min-w-[44px] p-2 text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors hidden sm:inline-flex items-center justify-center"
-               title="Export Template JSON">
-                <x-dashboard-icon name="download" class="w-4 h-4" />
-            </a>
+            <!-- Download Rendered PDF -->
+            <button type="button"
+                    id="btn-download-pdf"
+                    class="min-h-[44px] min-w-[44px] inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg text-gray-700 bg-white border border-gray-300 hover:bg-gray-50 dark:bg-gray-800 dark:text-gray-200 dark:border-gray-700 dark:hover:bg-gray-700 transition-colors shadow-xs"
+                    aria-label="Download PDF"
+                    title="Download PDF">
+                <x-dashboard-icon name="download" class="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                <span class="hidden lg:inline">Download PDF</span>
+            </button>
 
             <!-- Versions Link -->
             <a href="{{ route('admin.document-studio.versions', $template) }}"
@@ -590,6 +593,7 @@
 <script>
     window.DOCUMENT_STUDIO_CONFIG = {
         templateId: {{ $template->id }},
+        templateSlug: @json($template->slug),
         templateName: @json($template->name),
         documentKind: @json($template->document_kind),
         engine: @json($template->engine),

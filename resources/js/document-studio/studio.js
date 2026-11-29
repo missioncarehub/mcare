@@ -1,4 +1,4 @@
-import { invalidatePreviewCache, previewDocument, previewPdfBytes, showPreviewLoading } from './preview.js';
+import { invalidatePreviewCache, previewDocument, previewPdfBytes, resolvePdfBytes, showPreviewLoading, triggerPdfDownload } from './preview.js';
 import { notifyStudio } from './feedback.js';
 import { CERTIFICATE_FONTS } from './fonts.js';
 let supportsDisplayTransition;
@@ -480,12 +480,69 @@ class DocumentStudioApp {
             this.adapter?.updateActiveObject?.({ color: e.target.value });
         });
 
-        // Preview button
-        document.getElementById('btn-preview')?.addEventListener('click', async () => {
+        const pdfFilename = () => {
+            const slug = String(this.config.templateSlug || this.config.templateName || 'document')
+                .toLowerCase()
+                .replace(/[^a-z0-9_-]+/g, '-')
+                .replace(/^-+|-+$/g, '');
+            return `${slug || 'document'}.pdf`;
+        };
+
+        const flushPendingSave = () => {
             clearTimeout(this.autosaveTimer);
-            const savePending = (!this.isPublishing && (this.isDirty || this.savingPromise))
+            return (!this.isPublishing && (this.isDirty || this.savingPromise))
                 ? this.saveDraft(true)
                 : null;
+        };
+
+        // Download PDF button (toolbar)
+        document.getElementById('btn-download-pdf')?.addEventListener('click', async (event) => {
+            const btn = event.currentTarget;
+            if (btn.disabled) return;
+            btn.disabled = true;
+            btn.setAttribute('aria-busy', 'true');
+            const savePending = flushPendingSave();
+
+            try {
+                if (this.config.engine === 'pdfme' && this.adapter?.renderPreviewPdf) {
+                    if (savePending) {
+                        savePending.catch((err) => {
+                            notifyStudio('Could not save latest draft cleanly: ' + (err.message || 'Save failed'), 'error', 'Autosave warning');
+                        });
+                    }
+                    try {
+                        const bytes = await this.adapter.renderPreviewPdf(this.liveSamplePayload());
+                        triggerPdfDownload(bytes, pdfFilename());
+                        notifyStudio(`Downloaded ${pdfFilename()}`, 'success', 'PDF Ready');
+                        return;
+                    } catch (clientErr) {
+                        console.warn('Direct PDFme download fallback to server renderer:', clientErr);
+                    }
+                }
+
+                if (savePending) {
+                    await savePending;
+                }
+
+                const result = await resolvePdfBytes(this.config.endpoints.preview);
+                if (result?.usedServerFallback && this.adapter?.renderPreviewPdf) {
+                    const bytes = await this.adapter.renderPreviewPdf(this.liveSamplePayload());
+                    triggerPdfDownload(bytes, pdfFilename());
+                } else {
+                    triggerPdfDownload(result.blob || result.bytes, pdfFilename());
+                }
+                notifyStudio(`Downloaded ${pdfFilename()}`, 'success', 'PDF Ready');
+            } catch (err) {
+                notifyStudio('Could not download PDF: ' + (err.message || 'Download failed'), 'error', 'Download unavailable');
+            } finally {
+                btn.disabled = false;
+                btn.removeAttribute('aria-busy');
+            }
+        });
+
+        // Preview button
+        document.getElementById('btn-preview')?.addEventListener('click', async () => {
+            const savePending = flushPendingSave();
 
             const directLink = document.getElementById('preview-direct-link');
             if (directLink && this.config.endpoints?.preview) {
@@ -503,7 +560,7 @@ class DocumentStudioApp {
                 }
                 try {
                     const bytes = await this.adapter.renderPreviewPdf(this.liveSamplePayload());
-                    await previewPdfBytes(bytes, 'Live PDFme Editor Preview');
+                    await previewPdfBytes(bytes, 'Live PDFme Editor Preview', pdfFilename());
                     return;
                 } catch (clientErr) {
                     console.warn('Direct PDFme preview fallback to server renderer:', clientErr);
@@ -520,16 +577,16 @@ class DocumentStudioApp {
             }
 
             try {
-                const result = await previewDocument(this.config.endpoints.preview);
+                const result = await previewDocument(this.config.endpoints.preview, null, pdfFilename());
                 if (result?.usedServerFallback && this.adapter?.renderPreviewPdf) {
                     const bytes = await this.adapter.renderPreviewPdf(this.liveSamplePayload());
-                    await previewPdfBytes(bytes, 'PDFme Certificate Preview');
+                    await previewPdfBytes(bytes, 'PDFme Certificate Preview', pdfFilename());
                 }
             } catch (serverErr) {
                 if (this.adapter?.renderPreviewPdf) {
                     try {
                         const bytes = await this.adapter.renderPreviewPdf(this.liveSamplePayload());
-                        await previewPdfBytes(bytes, 'Live Browser PDFme Preview');
+                        await previewPdfBytes(bytes, 'Live Browser PDFme Preview', pdfFilename());
                         return;
                     } catch (clientErr) {
                         notifyStudio('Could not preview: ' + (clientErr.message || serverErr.message || 'Preview failed'), 'error', 'Preview unavailable');

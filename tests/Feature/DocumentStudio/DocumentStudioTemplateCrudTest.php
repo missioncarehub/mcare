@@ -404,4 +404,68 @@ class DocumentStudioTemplateCrudTest extends TestCase
             ->assertOk()
             ->assertDontSee('Revertable Certificate');
     }
+
+    public function test_download_buttons_deliver_pdf_instead_of_json_and_versions_retains_json_export(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        RolePermissionMatrix::syncUser($admin);
+
+        app(\App\Services\DocumentStudio\DocumentStudioService::class)->ensureDefaultTemplates();
+
+        $draft = DocumentTemplate::create([
+            'name' => 'Downloadable PDF Draft',
+            'slug' => 'downloadable-pdf-draft',
+            'document_kind' => DocumentTemplate::KIND_COTC,
+            'engine' => DocumentTemplate::ENGINE_PDFME,
+            'is_active' => false,
+            'draft_revision' => 1,
+            'draft_state' => [
+                'schemas' => [[['name' => 'trainee_name', 'type' => 'text', 'text' => '{{trainee_name}}']]],
+            ],
+        ]);
+
+        // Index (published + drafts) and Editor must bind download controls to PDF, never Export JSON
+        $publishedHtml = $this->actingAs($admin)
+            ->get(route('admin.document-studio.index', ['view' => 'published']))
+            ->assertOk()
+            ->assertSee('data-document-download=', false)
+            ->assertDontSee('title="Export JSON"', false)
+            ->getContent();
+        $this->assertStringContainsString('download=1', $publishedHtml);
+
+        $draftsHtml = $this->actingAs($admin)
+            ->get(route('admin.document-studio.index', ['view' => 'drafts']))
+            ->assertOk()
+            ->assertSee('Downloadable PDF Draft')
+            ->assertSee('data-document-download=', false)
+            ->assertDontSee('title="Export JSON"', false)
+            ->getContent();
+        $this->assertStringContainsString('downloadable-pdf-draft.pdf', $draftsHtml);
+
+        $this->actingAs($admin)
+            ->get(route('admin.document-studio.edit', $draft))
+            ->assertOk()
+            ->assertSee('id="btn-download-pdf"', false)
+            ->assertDontSee('title="Export Template JSON"', false);
+
+        // Version History retains an explicit Export JSON button for backup/portability
+        $this->actingAs($admin)
+            ->get(route('admin.document-studio.versions', $draft))
+            ->assertOk()
+            ->assertSee(route('admin.document-studio.export', $draft), false)
+            ->assertSee('Export JSON');
+
+        // Preview endpoint with ?download=1 returns a PDF attachment, not JSON
+        $pdfResponse = $this->actingAs($admin)->get(route('admin.document-studio.preview', [
+            'template' => $draft,
+            'mode' => 'draft',
+            'download' => 1,
+        ]));
+        $pdfResponse->assertOk();
+        $this->assertStringStartsWith('application/pdf', (string) $pdfResponse->headers->get('content-type'));
+        $disposition = (string) $pdfResponse->headers->get('content-disposition');
+        $this->assertStringContainsString('attachment', $disposition);
+        $this->assertStringContainsString('downloadable-pdf-draft.pdf', $disposition);
+        $this->assertStringStartsWith('%PDF-', (string) $pdfResponse->getContent());
+    }
 }

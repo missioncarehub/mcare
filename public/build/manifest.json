@@ -119,7 +119,7 @@
     "isDynamicEntry": true
   },
   "resources/css/app.css": {
-    "file": "assets/app-NRZebZaC.css",
+    "file": "assets/app-YFe8003h.css",
     "name": "app",
     "names": [
       "app.css"
@@ -183,7 +183,7 @@
     ]
   },
   "resources/js/document-studio/preview.js": {
-    "file": "assets/preview-CR-YhC8q.js",
+    "file": "assets/preview-u1-lmZow.js",
     "name": "preview",
     "src": "resources/js/document-studio/preview.js",
     "isEntry": true,
@@ -196,7 +196,7 @@
     ]
   },
   "resources/js/document-studio/rkword-adapter.js": {
-    "file": "assets/rkword-adapter-CEU5rNZ7.js",
+    "file": "assets/rkword-adapter-DKAjjGv7.js",
     "name": "rkword-adapter",
     "src": "resources/js/document-studio/rkword-adapter.js",
     "isDynamicEntry": true,
@@ -212,7 +212,7 @@
     ]
   },
   "resources/js/document-studio/studio.js": {
-    "file": "assets/studio-B13sVTpT.js",
+    "file": "assets/studio-D9cbhaW8.js",
     "name": "studio",
     "src": "resources/js/document-studio/studio.js",
     "isEntry": true,

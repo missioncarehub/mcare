@@ -120,6 +120,12 @@
                         : ($previewTemplate
                             ? route('admin.document-studio.preview', array_filter(['template' => $previewTemplate, 'version_id' => $previewVersionId]), false)
                             : '#');
+                    $downloadUrl = $latestDraft
+                        ? route('admin.document-studio.preview', ['template' => $latestDraft, 'mode' => 'draft', 'download' => 1], false)
+                        : ($previewTemplate
+                            ? route('admin.document-studio.preview', array_filter(['template' => $previewTemplate, 'version_id' => $previewVersionId, 'download' => 1]), false)
+                            : '#');
+                    $downloadFilename = (($previewTemplate ?? $effective)?->slug ?? $kind).'.pdf';
                 @endphp
                 <div class="bg-white dark:bg-gray-850 rounded-2xl border {{ $isCotc ? 'border-emerald-200 dark:border-emerald-900/50' : 'border-blue-200 dark:border-blue-900/50' }} shadow-xs flex flex-col justify-between overflow-hidden">
                     <div class="p-6 space-y-4">
@@ -250,6 +256,7 @@
                                 <a href="{{ $previewUrl }}" target="_blank"
                                    data-document-preview="{{ $previewUrl }}"
                                    data-pdfme-fallback-key="{{ $kind }}"
+                                   data-download-filename="{{ $downloadFilename }}"
                                    class="flex-1 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-xl text-gray-700 bg-white border border-gray-300 hover:bg-gray-50 dark:bg-gray-800 dark:text-gray-200 dark:border-gray-700 dark:hover:bg-gray-700 transition-colors min-h-[44px] cursor-pointer">
                                     <x-dashboard-icon name="eye" class="w-4 h-4 text-gray-500" />
                                     <span>Preview PDF</span>
@@ -308,9 +315,12 @@
                                    title="Version History" style="min-width:44px;min-height:44px;display:flex;align-items:center;justify-content:center">
                                     <x-dashboard-icon name="clock" class="w-4 h-4" />
                                 </a>
-                                <a href="{{ route('admin.document-studio.export', $effective) }}"
-                                   class="p-2 text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white rounded-lg hover:bg-gray-200 dark:hover:bg-gray-800 transition-colors"
-                                   title="Export JSON" style="min-width:44px;min-height:44px;display:flex;align-items:center;justify-content:center">
+                                <a href="{{ $downloadUrl }}"
+                                   data-document-download="{{ $previewUrl }}"
+                                   data-pdfme-fallback-key="{{ $kind }}"
+                                   data-download-filename="{{ $downloadFilename }}"
+                                   class="p-2 text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white rounded-lg hover:bg-gray-200 dark:hover:bg-gray-800 transition-colors cursor-pointer"
+                                   aria-label="Download PDF" title="Download PDF" style="min-width:44px;min-height:44px;display:flex;align-items:center;justify-content:center">
                                     <x-dashboard-icon name="download" class="w-4 h-4" />
                                 </a>
                             </div>
@@ -413,6 +423,7 @@
                     @foreach($templates as $tmpl)
                         @php
                             $draftPreviewUrl = route('admin.document-studio.preview', ['template' => $tmpl, 'mode' => 'draft'], false);
+                            $draftDownloadUrl = route('admin.document-studio.preview', ['template' => $tmpl, 'mode' => 'draft', 'download' => 1], false);
                             $meta = $draftMeta[$tmpl->id] ?? ['status_label' => 'Draft', 'status_class' => 'bg-stone-100 text-stone-600 dark:bg-stone-800 dark:text-stone-300', 'can_discard' => false, 'can_reset' => false];
                             $lastModified = $tmpl->draft_updated_at ?? $tmpl->updated_at;
                         @endphp
@@ -461,13 +472,18 @@
                                 <div class="flex items-center gap-1">
                                     <a href="{{ $draftPreviewUrl }}" target="_blank"
                                        data-document-preview="{{ $draftPreviewUrl }}"
+                                       @if($tmpl->engine === 'pdfme') data-pdfme-fallback-key="tpl-{{ $tmpl->id }}" @endif
+                                       data-download-filename="{{ $tmpl->slug }}.pdf"
                                        class="p-1.5 text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white rounded-md hover:bg-gray-200 dark:hover:bg-gray-800 transition-colors cursor-pointer"
                                        aria-label="Preview draft" title="Preview draft" style="min-width:44px;min-height:44px;display:flex;align-items:center;justify-content:center">
                                         <x-dashboard-icon name="eye" class="w-4 h-4" />
                                     </a>
-                                    <a href="{{ route('admin.document-studio.export', $tmpl) }}"
-                                       class="p-1.5 text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white rounded-md hover:bg-gray-200 dark:hover:bg-gray-800 transition-colors"
-                                       title="Export JSON" style="min-width:44px;min-height:44px;display:flex;align-items:center;justify-content:center">
+                                    <a href="{{ $draftDownloadUrl }}"
+                                       data-document-download="{{ $draftPreviewUrl }}"
+                                       @if($tmpl->engine === 'pdfme') data-pdfme-fallback-key="tpl-{{ $tmpl->id }}" @endif
+                                       data-download-filename="{{ $tmpl->slug }}.pdf"
+                                       class="p-1.5 text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white rounded-md hover:bg-gray-200 dark:hover:bg-gray-800 transition-colors cursor-pointer"
+                                       aria-label="Download PDF" title="Download PDF" style="min-width:44px;min-height:44px;display:flex;align-items:center;justify-content:center">
                                         <x-dashboard-icon name="download" class="w-4 h-4" />
                                     </a>
                                     @if($meta['can_discard'])

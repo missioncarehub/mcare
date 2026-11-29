@@ -22,8 +22,13 @@
         </div>
 
         <div class="flex items-center gap-3">
+            <a href="{{ route('admin.document-studio.export', $template) }}"
+               class="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-lg text-gray-700 bg-white border border-gray-300 hover:bg-gray-50 dark:bg-gray-800 dark:text-gray-200 dark:border-gray-700 dark:hover:bg-gray-700 transition-colors min-h-[44px]">
+                <x-dashboard-icon name="file-text" class="w-4 h-4 text-gray-500" />
+                Export JSON
+            </a>
             <a href="{{ route('admin.document-studio.edit', $template) }}"
-               class="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-lg text-white bg-indigo-600 hover:bg-indigo-700 transition-colors">
+               class="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-lg text-white bg-indigo-600 hover:bg-indigo-700 transition-colors min-h-[44px]">
                 <x-dashboard-icon name="pencil" class="w-4 h-4" />
                 Return to Studio
             </a>

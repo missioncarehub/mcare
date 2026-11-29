@@ -191,30 +191,21 @@ class DocumentStudioController extends Controller
             ];
         }
 
+        $activeView = $request->query('view', 'published');
         $previewFallbacks = [];
         foreach ($publishedDesigns as $kind => $info) {
             $previewTarget = $info['latest_draft'] ?? $info['effective'] ?? $info['global'];
-            if (! $previewTarget || $previewTarget->engine !== DocumentTemplate::ENGINE_PDFME) {
-                continue;
+            if ($previewTarget && ($entry = $this->buildPdfmeFallbackEntry($previewTarget, (bool) $info['latest_draft']))) {
+                $previewFallbacks[$kind] = $entry;
             }
-            $state = $info['latest_draft']
-                ? ($previewTarget->draft_state ?? $previewTarget->activeVersion?->editor_state ?? [])
-                : ($previewTarget->activeVersion?->editor_state ?? $previewTarget->draft_state ?? []);
-            if (is_array($state)) {
-                unset($state['_asset_integrity']);
-            }
-            $assets = $previewTarget->assets()
-                ->where('type', '!=', DocumentAsset::TYPE_PDF_SOURCE)
-                ->get(['id'])
-                ->map(fn (DocumentAsset $asset) => ['id' => $asset->id, 'url' => route('admin.document-studio.assets.stream', $asset, false)])
-                ->values()
-                ->all();
+        }
 
-            $previewFallbacks[$kind] = [
-                'state' => $state,
-                'samplePayload' => PlaceholderRegistry::samplePayload($kind),
-                'assets' => $assets,
-            ];
+        if ($activeView === 'drafts') {
+            foreach ($templates as $tmpl) {
+                if ($entry = $this->buildPdfmeFallbackEntry($tmpl, true)) {
+                    $previewFallbacks['tpl-'.$tmpl->id] = $entry;
+                }
+            }
         }
 
         return view('admin.document-studio.index', [
@@ -228,8 +219,36 @@ class DocumentStudioController extends Controller
             'publishedDesigns' => $publishedDesigns,
             'previewFallbacks' => $previewFallbacks,
             'draftCount' => $draftCount,
-            'activeView' => $request->query('view', 'published'),
+            'activeView' => $activeView,
         ]);
+    }
+
+    private function buildPdfmeFallbackEntry(DocumentTemplate $template, bool $preferDraft): ?array
+    {
+        if ($template->engine !== DocumentTemplate::ENGINE_PDFME) {
+            return null;
+        }
+
+        $state = $preferDraft
+            ? ($template->draft_state ?? $template->activeVersion?->editor_state ?? [])
+            : ($template->activeVersion?->editor_state ?? $template->draft_state ?? []);
+
+        if (is_array($state)) {
+            unset($state['_asset_integrity']);
+        }
+
+        $assets = $template->assets()
+            ->where('type', '!=', DocumentAsset::TYPE_PDF_SOURCE)
+            ->get(['id'])
+            ->map(fn (DocumentAsset $asset) => ['id' => $asset->id, 'url' => route('admin.document-studio.assets.stream', $asset, false)])
+            ->values()
+            ->all();
+
+        return [
+            'state' => $state,
+            'samplePayload' => PlaceholderRegistry::samplePayload($template->document_kind),
+            'assets' => $assets,
+        ];
     }
 
     public function existingDesign(Request $request, ExistingDesignService $designs): RedirectResponse
@@ -609,6 +628,17 @@ class DocumentStudioController extends Controller
             $values = PlaceholderRegistry::resolveForEnrollment($enrollment, $template->document_kind);
         }
 
+        $isDownload = $request->boolean('download');
+        $contentDisposition = ($isDownload ? 'attachment' : 'inline')
+            .'; filename="'
+            .($isDownload ? $template->slug.'.pdf' : $template->slug.'-preview.pdf')
+            .'"';
+        $pdfHeaders = static fn (array $extra = []): array => array_merge([
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => $contentDisposition,
+            'Cache-Control' => 'no-cache, no-store, must-revalidate',
+        ], $extra);
+
         $isDraftPreview = $request->boolean('draft') || $request->query('mode') === 'draft';
         if ($request->filled('version_id')) {
             $version = $template->versions()->findOrFail($request->query('version_id'));
@@ -651,11 +681,7 @@ class DocumentStudioController extends Controller
                     }
                 }
 
-                return response($pdfBinary, 200, [
-                    'Content-Type' => 'application/pdf',
-                    'Content-Disposition' => 'inline; filename="'.$template->slug.'-preview.pdf"',
-                    'Cache-Control' => 'no-cache, no-store, must-revalidate',
-                ]);
+                return response($pdfBinary, 200, $pdfHeaders());
             } catch (\Throwable $exception) {
                 report($exception);
             }
@@ -709,12 +735,9 @@ class DocumentStudioController extends Controller
                 && ($cachedEntry['hash'] ?? null) === $previewPayloadHash
                 && is_string($cachedEntry['pdf'] ?? null)
                 && str_starts_with($cachedEntry['pdf'], '%PDF-')) {
-                return response($cachedEntry['pdf'], 200, [
-                    'Content-Type' => 'application/pdf',
-                    'Content-Disposition' => 'inline; filename="'.$template->slug.'-preview.pdf"',
-                    'Cache-Control' => 'no-cache, no-store, must-revalidate',
+                return response($cachedEntry['pdf'], 200, $pdfHeaders([
                     'X-MCARE-Preview-Cache' => 'hit',
-                ]);
+                ]));
             }
         }
 
@@ -745,12 +768,9 @@ class DocumentStudioController extends Controller
                         [, $fallbackPdf] = app(ExistingDesignService::class)->record($template->document_kind, $template->trainingProgram);
                     }
 
-                    return response($fallbackPdf, 200, [
-                        'Content-Type' => 'application/pdf',
-                        'Content-Disposition' => 'inline; filename="'.$template->slug.'-preview.pdf"',
-                        'Cache-Control' => 'no-cache, no-store, must-revalidate',
+                    return response($fallbackPdf, 200, $pdfHeaders([
                         'X-MCARE-Preview-Fallback' => 'fpdf',
-                    ]);
+                    ]));
                 } catch (\Throwable $fallbackException) {
                     report($fallbackException);
                 }
@@ -763,11 +783,7 @@ class DocumentStudioController extends Controller
             ]);
         }
 
-        return response($pdfBinary, 200, [
-            'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'inline; filename="'.$template->slug.'-preview.pdf"',
-            'Cache-Control' => 'no-cache, no-store, must-revalidate',
-        ]);
+        return response($pdfBinary, 200, $pdfHeaders());
     }
 
     public function export(DocumentTemplate $template): JsonResponse

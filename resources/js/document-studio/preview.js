@@ -15,6 +15,121 @@ export function invalidatePreviewCache(endpoint = null) {
     }
 }
 
+export function triggerPdfDownload(blobOrBytes, filename = 'document.pdf') {
+    const safeName = String(filename || 'document.pdf').replace(/\.json$/i, '').replace(/(\.pdf)?$/i, '.pdf');
+    const blob = blobOrBytes instanceof Blob
+        ? blobOrBytes
+        : new Blob([blobOrBytes], { type: 'application/pdf' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = safeName;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/**
+ * Resolve a preview/download endpoint to PDF bytes, upgrading server FPDF fallbacks
+ * with client-side PDFme rendering when available and sharing the in-memory cache.
+ */
+export async function resolvePdfBytes(endpoint, fallbackKey = null, signal = undefined) {
+    const url = new URL(endpoint, location.href);
+    if (url.origin !== location.origin) throw new Error('Document must come from MCARE.');
+
+    const cacheKey = url.pathname + url.search;
+    const cached = previewBytesCache.get(cacheKey);
+    if (cached?.bytes) {
+        const cloned = new Uint8Array(cached.bytes);
+        return {
+            bytes: cloned,
+            blob: new Blob([cloned], { type: 'application/pdf' }),
+            usedServerFallback: Boolean(cached.usedServerFallback),
+            usedClientCache: true,
+        };
+    }
+
+    try {
+        const response = await fetch(url, {
+            credentials: 'same-origin',
+            cache: 'no-store',
+            signal,
+            headers: { Accept: 'application/pdf' },
+        });
+        if (response.redirected || response.status === 401 || response.status === 419) {
+            throw new Error('Your session expired. Sign in again, then retry.');
+        }
+        if (response.status === 429) {
+            const delay = Number(response.headers.get('Retry-After'));
+            const wait = Number.isFinite(delay) && delay > 0 && delay <= 86400 ? ` in ${Math.ceil(delay)} seconds` : ' shortly';
+            throw new Error(`Request limit reached. Try again${wait}.`);
+        }
+        if (response.status === 422 && response.headers.get('content-type')?.toLowerCase().startsWith('application/json')) {
+            const data = await response.json();
+            throw new Error(typeof data.message === 'string' ? data.message.slice(0, 500) : 'This layout needs review before generating a PDF.');
+        }
+        if (!response.ok) {
+            throw new Error(response.status === 403 ? 'You do not have permission to access this document.' : 'PDF could not be generated. Please retry.');
+        }
+        if (!response.headers.get('content-type')?.toLowerCase().startsWith('application/pdf')) {
+            throw new Error('The server did not return a PDF. Sign in again or retry.');
+        }
+
+        const usedServerFallback = response.headers.get('x-mcare-preview-fallback') === 'fpdf';
+        if (usedServerFallback && fallbackKey) {
+            const localBytes = await renderFallbackPdfBytes(fallbackKey);
+            if (localBytes) {
+                previewBytesCache.set(cacheKey, { bytes: new Uint8Array(localBytes), usedServerFallback: false });
+                return {
+                    bytes: localBytes,
+                    blob: new Blob([localBytes], { type: 'application/pdf' }),
+                    usedServerFallback: false,
+                    usedClientFallback: true,
+                };
+            }
+        }
+
+        const limit = 50 * 1024 * 1024;
+        const reader = response.body.getReader();
+        const chunks = [];
+        let size = 0;
+        while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            size += value.byteLength;
+            if (size > limit) {
+                await reader.cancel();
+                throw new Error('The PDF exceeds 50 MB.');
+            }
+            chunks.push(value);
+        }
+
+        const blob = new Blob(chunks, { type: 'application/pdf' });
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        if (new TextDecoder().decode(bytes.slice(0, 5)) !== '%PDF-') {
+            throw new Error('The downloaded file is not a valid PDF.');
+        }
+
+        previewBytesCache.set(cacheKey, { bytes: new Uint8Array(bytes), usedServerFallback });
+        return { bytes, blob, usedServerFallback };
+    } catch (error) {
+        if (fallbackKey && error.name !== 'AbortError') {
+            try {
+                const localBytes = await renderFallbackPdfBytes(fallbackKey);
+                if (localBytes) {
+                    const blob = new Blob([localBytes], { type: 'application/pdf' });
+                    previewBytesCache.set(cacheKey, { bytes: new Uint8Array(localBytes), usedServerFallback: false });
+                    return { bytes: localBytes, blob, usedServerFallback: false, usedClientFallback: true };
+                }
+            } catch {
+                // Fall through to original error
+            }
+        }
+        throw error;
+    }
+}
+
 // A PDF is fetched as private data, never navigated to or embedded in a frame.
 export class StudioPreview {
     constructor(dialog) {
@@ -23,6 +138,7 @@ export class StudioPreview {
         this.status = dialog.querySelector('[data-preview-status]');
         this.canvas = dialog.querySelector('canvas');
         this.body = dialog.querySelector('[data-preview-body]');
+        this.filename = 'document-preview.pdf';
         this.epoch = 0;
         dialog.addEventListener('close', () => { if (!dialog.open) this.release(); });
         dialog.addEventListener('click', event => {
@@ -34,10 +150,7 @@ export class StudioPreview {
             if (action === 'in') { this.zoom = Math.min(3, this.zoom + .25); this.render(); }
             if (action === 'out') { this.zoom = Math.max(.25, this.zoom - .25); this.render(); }
             if (action === 'download' && this.blob) {
-                const url = URL.createObjectURL(this.blob);
-                const link = document.createElement('a');
-                link.href = url; link.download = 'document-preview.pdf'; link.click();
-                setTimeout(() => URL.revokeObjectURL(url), 1000);
+                triggerPdfDownload(this.blob, this.filename || 'document-preview.pdf');
             }
         });
         this.resize = new ResizeObserver(() => { if (this.pdf && (dialog.open || this.inline)) this.render(); });
@@ -66,10 +179,11 @@ export class StudioPreview {
 
     close() { this.release(); if (this.inline) this.dialog.hidden = true; else this.dialog.close(); }
 
-    async open(endpoint, fallbackKey = null) {
+    async open(endpoint, fallbackKey = null, filename = null) {
         this.release();
         const epoch = this.epoch;
         this.page = 1; this.zoom = 1;
+        this.filename = filename || 'document-preview.pdf';
         this.status.textContent = 'Loading preview…';
         const directLink = document.getElementById('preview-direct-link');
         if (directLink) directLink.href = endpoint;
@@ -78,68 +192,12 @@ export class StudioPreview {
         this.abort = new AbortController();
         this.timeout = setTimeout(() => this.abort?.abort(), 90000);
         try {
-            const url = new URL(endpoint, location.href);
-            if (url.origin !== location.origin) throw new Error('Preview must come from MCARE.');
-            const cacheKey = url.pathname + url.search;
-            const cached = previewBytesCache.get(cacheKey);
-            if (cached?.bytes) {
-                const cloned = new Uint8Array(cached.bytes);
-                const blob = new Blob([cloned], { type: 'application/pdf' });
-                await this.loadPdfBytes(cloned, blob, epoch);
-                return { usedServerFallback: Boolean(cached.usedServerFallback), usedClientCache: true };
-            }
-            const response = await fetch(url, { credentials: 'same-origin', cache: 'no-store', signal: this.abort.signal, headers: { Accept: 'application/pdf' } });
-            if (response.redirected || response.status === 401 || response.status === 419) throw new Error('Your session expired. Sign in again, then retry.');
-            if (response.status === 429) {
-                const delay = Number(response.headers.get('Retry-After'));
-                const wait = Number.isFinite(delay) && delay > 0 && delay <= 86400 ? ` in ${Math.ceil(delay)} seconds` : ' shortly';
-                throw new Error(`Preview limit reached. Try again${wait}.`);
-            }
-            if (response.status === 422 && response.headers.get('content-type')?.toLowerCase().startsWith('application/json')) {
-                const data = await response.json();
-                throw new Error(typeof data.message === 'string' ? data.message.slice(0, 500) : 'This layout needs review before previewing.');
-            }
-            if (!response.ok) throw new Error(response.status === 403 ? 'You do not have permission to preview this document.' : 'Preview could not be generated. Please retry.');
-            if (!response.headers.get('content-type')?.toLowerCase().startsWith('application/pdf')) throw new Error('The server did not return a PDF. Sign in again or retry.');
-            const usedServerFallback = response.headers.get('x-mcare-preview-fallback') === 'fpdf';
-            if (usedServerFallback && fallbackKey) {
-                const localBytes = await renderFallbackPdfBytes(fallbackKey);
-                if (localBytes && epoch === this.epoch) {
-                    previewBytesCache.set(cacheKey, { bytes: new Uint8Array(localBytes), usedServerFallback: false });
-                    const blob = new Blob([localBytes], { type: 'application/pdf' });
-                    await this.loadPdfBytes(localBytes, blob, epoch);
-                    return { usedServerFallback: false, usedClientFallback: true };
-                }
-            }
-            const limit = 50 * 1024 * 1024;
-            const reader = response.body.getReader(); const chunks = []; let size = 0;
-            while (true) {
-                const { done, value } = await reader.read(); if (done) break;
-                size += value.byteLength;
-                if (size > limit) { await reader.cancel(); throw new Error('The preview exceeds 50 MB.'); }
-                chunks.push(value);
-            }
+            const result = await resolvePdfBytes(endpoint, fallbackKey, this.abort.signal);
             if (epoch !== this.epoch) return;
-            const blob = new Blob(chunks, { type: 'application/pdf' });
-            const bytes = new Uint8Array(await blob.arrayBuffer());
-            if (new TextDecoder().decode(bytes.slice(0, 5)) !== '%PDF-') throw new Error('The preview is not a valid PDF.');
-            previewBytesCache.set(cacheKey, { bytes: new Uint8Array(bytes), usedServerFallback });
-            await this.loadPdfBytes(bytes, blob, epoch);
-            return { usedServerFallback };
+            await this.loadPdfBytes(result.bytes, result.blob, epoch);
+            return result;
         } catch (error) {
             if (epoch !== this.epoch) return;
-            if (fallbackKey && error.name !== 'AbortError') {
-                try {
-                    const localBytes = await renderFallbackPdfBytes(fallbackKey);
-                    if (localBytes && epoch === this.epoch) {
-                        const blob = new Blob([localBytes], { type: 'application/pdf' });
-                        await this.loadPdfBytes(localBytes, blob, epoch);
-                        return { usedServerFallback: false, usedClientFallback: true };
-                    }
-                } catch {
-                    // Fall through to error status
-                }
-            }
             this.release();
             this.status.textContent = error.name === 'AbortError' ? 'Preview timed out. Please retry.' : error.message;
             throw error;
@@ -155,10 +213,11 @@ export class StudioPreview {
         else if (!this.dialog.open) this.dialog.showModal();
     }
 
-    async openBytes(bytes, label = 'Live template preview') {
+    async openBytes(bytes, label = 'Live template preview', filename = null) {
         this.release();
         const epoch = this.epoch;
         this.page = 1; this.zoom = 1;
+        if (filename) this.filename = filename;
         this.status.textContent = `Rendering ${label}…`;
         if (this.inline) this.dialog.hidden = false;
         else if (!this.dialog.open) this.dialog.showModal();
@@ -233,21 +292,57 @@ async function renderFallbackPdfBytes(fallbackKey) {
 }
 
 let viewer;
-export function previewDocument(endpoint, fallbackKey = null) {
+export function previewDocument(endpoint, fallbackKey = null, filename = null) {
     viewer ??= new StudioPreview(document.getElementById('preview-modal'));
-    return viewer.open(endpoint, fallbackKey);
+    return viewer.open(endpoint, fallbackKey, filename);
 }
 export function showPreviewLoading(label = 'live preview') {
     viewer ??= new StudioPreview(document.getElementById('preview-modal'));
     viewer.showLoading(label);
 }
-export function previewPdfBytes(bytes, label) {
+export function previewPdfBytes(bytes, label, filename = null) {
     viewer ??= new StudioPreview(document.getElementById('preview-modal'));
-    return viewer.openBytes(bytes, label);
+    return viewer.openBytes(bytes, label, filename);
+}
+export async function downloadDocumentPdf(endpoint, fallbackKey = null, filename = 'document.pdf') {
+    const result = await resolvePdfBytes(endpoint, fallbackKey);
+    triggerPdfDownload(result.blob || result.bytes, filename);
+    return result;
 }
 document.addEventListener('click', event => {
-    const button = event.target.closest('[data-document-preview]');
-    if (button) { event.preventDefault(); previewDocument(button.dataset.documentPreview, button.dataset.pdfmeFallbackKey || null).catch(() => {}); }
+    const previewButton = event.target.closest('[data-document-preview]');
+    if (previewButton) {
+        event.preventDefault();
+        previewDocument(
+            previewButton.dataset.documentPreview,
+            previewButton.dataset.pdfmeFallbackKey || null,
+            previewButton.dataset.downloadFilename || null
+        ).catch(() => {});
+        return;
+    }
+
+    const downloadButton = event.target.closest('[data-document-download]');
+    if (downloadButton) {
+        event.preventDefault();
+        if (downloadButton.dataset.downloading === '1') return;
+        downloadButton.dataset.downloading = '1';
+        downloadButton.setAttribute('aria-busy', 'true');
+        downloadDocumentPdf(
+            downloadButton.dataset.documentDownload,
+            downloadButton.dataset.pdfmeFallbackKey || null,
+            downloadButton.dataset.downloadFilename || 'document.pdf'
+        ).catch((err) => {
+            // Fall back to direct attachment link if client download resolution fails unexpectedly
+            if (downloadButton.href && !downloadButton.href.endsWith('#')) {
+                window.location.assign(downloadButton.href);
+            } else {
+                console.error('PDF download error:', err);
+            }
+        }).finally(() => {
+            delete downloadButton.dataset.downloading;
+            downloadButton.removeAttribute('aria-busy');
+        });
+    }
 });
 
 const original = document.getElementById('studio-original');
@@ -277,38 +372,8 @@ async function renderLiveThumbnails() {
             return;
         }
         try {
-            let bytes = null;
-            let cacheKey = null;
-            try {
-                const url = new URL(endpoint, location.href);
-                if (url.origin !== location.origin) return;
-                cacheKey = url.pathname + url.search;
-                const cached = previewBytesCache.get(cacheKey);
-                if (cached?.bytes) {
-                    bytes = new Uint8Array(cached.bytes);
-                } else {
-                    const res = await fetch(url, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/pdf' } });
-                    if (res.ok && res.headers.get('content-type')?.toLowerCase().startsWith('application/pdf')) {
-                        if (res.headers.get('x-mcare-preview-fallback') === 'fpdf' && fallbackKey) {
-                            bytes = await renderFallbackPdfBytes(fallbackKey);
-                        }
-                        if (!bytes) {
-                            bytes = new Uint8Array(await res.arrayBuffer());
-                        }
-                    }
-                }
-            } catch {
-                // Fall back to client PDFme generator when available
-            }
-            if (!bytes && fallbackKey) {
-                bytes = await renderFallbackPdfBytes(fallbackKey);
-            }
-            if (!bytes) {
-                throw new Error('Unavailable');
-            }
-            if (cacheKey) {
-                previewBytesCache.set(cacheKey, { bytes: new Uint8Array(bytes), usedServerFallback: false });
-            }
+            const resolved = await resolvePdfBytes(endpoint, fallbackKey);
+            const bytes = resolved.bytes;
             const task = pdfjs.getDocument({ data: bytes, isEvalSupported: false, enableXfa: false });
             const pdf = await task.promise;
             const page = await pdf.getPage(1);
