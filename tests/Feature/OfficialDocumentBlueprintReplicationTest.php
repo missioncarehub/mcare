@@ -164,14 +164,20 @@ class OfficialDocumentBlueprintReplicationTest extends TestCase
         $v2 = $studio->publishVersion($cotcTemplate->fresh(), 'Updated layout v2', true, $admin);
         $this->assertNotSame($v1->id, $v2->id);
 
-        // Training Records page shows active issuance templates + Older design + Update button
+        // Training Records page keeps the layout clean (no Active issuance templates panel)
+        // while flagging Older design + Update to latest design on the trainee's row
         $this->actingAs($admin)
             ->get(route('admin.learning.certificates', ['tab' => 'graduates']))
             ->assertOk()
-            ->assertSee('Active issuance templates')
-            ->assertSee('MCARE Original')
+            ->assertDontSee('Active issuance templates')
             ->assertSee('Older design')
             ->assertSee('Update to latest design');
+
+        // Document Studio editor hides the MCARE Original button for now while focusing on dynamic templates
+        $this->actingAs($admin)
+            ->get(route('admin.document-studio.edit', $cotcTemplate))
+            ->assertOk()
+            ->assertDontSee('MCARE Original');
 
         // Clicking "Update to latest design" refreshes unreleased PDF in place to v2
         $this->actingAs($admin)
@@ -184,6 +190,15 @@ class OfficialDocumentBlueprintReplicationTest extends TestCase
         $this->assertSame(OfficialDocument::STATUS_GENERATED, $refreshed->status);
         $this->assertTrue(Storage::disk($refreshed->storage_disk)->exists($refreshed->file_path));
         $this->assertStringStartsWith('%PDF-', Storage::disk($refreshed->storage_disk)->get($refreshed->file_path));
+
+        // Publishing v3 and clicking Review PDF (preview) automatically syncs unreleased document to v3
+        $v3 = $studio->publishVersion($cotcTemplate->fresh(), 'Updated layout v3', true, $admin);
+        $this->actingAs($admin)
+            ->get(route('admin.learning.documents.preview', $refreshed))
+            ->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf');
+
+        $this->assertSame($v3->id, $refreshed->fresh()->document_template_version_id);
     }
 
     public function test_refresh_template_rejects_already_released_documents(): void

@@ -165,23 +165,6 @@
                 </svg>
                 <span class="hidden sm:inline">Labels</span>
             </button>
-            @if(in_array($template->document_kind, ['cotc', 'tor'], true))
-            <form method="POST"
-                  action="{{ route('admin.document-studio.apply-official-blueprint', $template) }}"
-                  data-studio-confirm
-                  data-confirm-title="Load Official MCARE {{ strtoupper($template->document_kind) }} Layout?"
-                  data-confirm-message="This replaces the current draft with MCARE's replicated original {{ strtoupper($template->document_kind) }} layout and publishes it as a new version. Previous versions remain safe in Version History."
-                  data-confirm-accept="Apply Official Layout">
-                @csrf
-                <input type="hidden" name="publish" value="1">
-                <button type="submit"
-                        class="min-h-[44px] inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg text-purple-700 bg-purple-50 border border-purple-200 hover:bg-purple-100 dark:bg-purple-950/50 dark:text-purple-200 dark:border-purple-800 transition-colors shadow-xs"
-                        title="Apply MCARE's replicated original {{ strtoupper($template->document_kind) }} paper layout">
-                    <x-dashboard-icon name="award" class="w-4 h-4 text-purple-600 dark:text-purple-400" />
-                    <span class="hidden sm:inline">MCARE Original</span>
-                </button>
-            </form>
-            @endif
             @endif
 
             <!-- Preview Button -->

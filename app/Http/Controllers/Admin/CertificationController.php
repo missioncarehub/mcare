@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Jobs\GenerateBatchTorExport;
 use App\Models\AdminActivityLog;
 use App\Models\BatchDocumentExport;
-use App\Models\DocumentTemplate;
 use App\Models\DocumentTemplateVersion;
 use App\Models\EnrollmentApplication;
 use App\Models\OfficialDocument;
@@ -14,7 +13,6 @@ use App\Models\OfficialDocumentDownload;
 use App\Models\TrainingBatch;
 use App\Services\CompletionEligibilityService;
 use App\Services\DocumentStudio\DocumentStudioService;
-use App\Services\DocumentStudio\OfficialBlueprintBuilder;
 use App\Services\OfficialDocumentManager;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\RedirectResponse;
@@ -93,37 +91,11 @@ class CertificationController extends Controller
             ->reject(fn ($application) => $application->learning_status === EnrollmentApplication::LEARNING_GRADUATED)
             ->values();
 
-        $activeStudioDesigns = DocumentTemplate::query()
-            ->active()
-            ->whereIn('document_kind', [DocumentTemplate::KIND_COTC, DocumentTemplate::KIND_TOR])
-            ->whereNotNull('active_version_id')
-            ->with(['activeVersion', 'trainingProgram'])
-            ->orderByRaw('CASE WHEN training_program_id IS NULL THEN 1 ELSE 0 END')
-            ->orderBy('training_program_id')
-            ->orderBy('document_kind')
-            ->orderByDesc('id')
-            ->get()
-            ->unique(fn (DocumentTemplate $template) => ($template->training_program_id ?? 'global').':'.$template->document_kind)
-            ->values()
-            ->map(function (DocumentTemplate $template): array {
-                $preset = $template->activeVersion?->editor_state['blueprint_preset'] ?? null;
-
-                return [
-                    'template' => $template,
-                    'version' => $template->activeVersion,
-                    'is_official_mcare' => in_array($preset, [
-                        OfficialBlueprintBuilder::COTC_PRESET,
-                        OfficialBlueprintBuilder::TOR_PRESET,
-                    ], true),
-                ];
-            });
-
         return view('admin.learning.certificates', [
             'activeTab' => $activeTab,
             'activeTrainees' => $activeTrainees,
             'graduates' => $graduates,
             'filters' => $filters,
-            'activeStudioDesigns' => $activeStudioDesigns,
             'batches' => TrainingBatch::query()->orderByDesc('year')->orderBy('name')->get(),
             'exports' => BatchDocumentExport::query()
                 ->with(['batch', 'requestedBy'])
@@ -159,17 +131,20 @@ class CertificationController extends Controller
         OfficialDocument $officialDocument,
         OfficialDocumentManager $manager,
     ): RedirectResponse {
+        $officialDocument = $manager->syncUnreleasedToActiveTemplate($officialDocument, $request->user());
         $manager->releaseCotc($officialDocument, $request->user());
 
         return back()->with('saved', 'COTC released. The trainee now has one download.');
     }
 
     public function preview(
+        Request $request,
         OfficialDocument $officialDocument,
         OfficialDocumentManager $manager,
         CompletionEligibilityService $eligibility,
     ): StreamedResponse {
         $this->assertTorIssuable($officialDocument, $eligibility);
+        $officialDocument = $manager->syncUnreleasedToActiveTemplate($officialDocument, $request->user());
         $officialDocument = $manager->refreshClippedCotcPdf($officialDocument);
         $this->assertAvailable($officialDocument);
         $stream = Storage::disk($officialDocument->storage_disk)->readStream($officialDocument->file_path);
@@ -229,6 +204,7 @@ class CertificationController extends Controller
         CompletionEligibilityService $eligibility,
     ): StreamedResponse {
         $this->assertTorIssuable($officialDocument, $eligibility);
+        $officialDocument = $manager->syncUnreleasedToActiveTemplate($officialDocument, $request->user());
         $officialDocument = $manager->refreshClippedCotcPdf($officialDocument);
         $this->assertAvailable($officialDocument);
 

@@ -49,47 +49,6 @@
 
     <p class="text-sm leading-6 text-slate-600">Generate COTC and Generate TOR use the active certificate template for each training program. Manage Certificate templates and customize credentials, logos, and signatories in <a href="{{ route('admin.document-studio.index') }}" class="font-bold text-indigo-700 hover:text-indigo-900">Document Studio</a>. Enrollment ID and document number stay on every file.</p>
 
-    @if(($activeStudioDesigns ?? collect())->isNotEmpty())
-        <section class="dashboard-panel space-y-3" aria-label="Active Document Studio templates">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                    <p class="dashboard-section-kicker">Active issuance templates</p>
-                    <p class="mt-1 text-xs text-slate-500">Every newly generated or refreshed certificate uses the published version shown below.</p>
-                </div>
-                <a href="{{ route('admin.document-studio.index') }}" class="secondary-action text-xs">Manage templates</a>
-            </div>
-            <div class="grid gap-2.5 md:grid-cols-2 xl:grid-cols-3">
-                @foreach($activeStudioDesigns as $design)
-                    @php
-                        $tpl = $design['template'];
-                        $ver = $design['version'];
-                        $isOfficial = (bool) $design['is_official_mcare'];
-                    @endphp
-                    <div class="flex items-start justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 py-2.5">
-                        <div class="min-w-0">
-                            <div class="flex flex-wrap items-center gap-1.5">
-                                <span class="dashboard-pill {{ $tpl->document_kind === 'cotc' ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-blue-50 text-blue-700 ring-blue-200' }}">{{ strtoupper($tpl->document_kind) }}</span>
-                                <span class="text-xs font-semibold text-slate-700">{{ $tpl->trainingProgram?->name ?? 'Global Fallback' }}</span>
-                                @if($ver)
-                                    <span class="text-[11px] font-semibold text-slate-500">v{{ $ver->version_number }}</span>
-                                @endif
-                            </div>
-                            <p class="mt-1 truncate text-xs font-medium text-slate-900" title="{{ $tpl->name }}">{{ $tpl->name }}</p>
-                            <p class="mt-1">
-                                @if($isOfficial)
-                                    <span class="inline-flex items-center rounded bg-purple-100 px-1.5 py-0.5 text-[10px] font-bold text-purple-800">MCARE Original</span>
-                                @else
-                                    <span class="inline-flex items-center rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">Custom Edit</span>
-                                @endif
-                            </p>
-                        </div>
-                        <a href="{{ route('admin.document-studio.edit', $tpl) }}" class="shrink-0 text-xs font-bold text-indigo-700 hover:text-indigo-900">Edit</a>
-                    </div>
-                @endforeach
-            </div>
-        </section>
-    @endif
-
     @include('admin.learning.partials.training-record-table', [
         'showHeading' => false,
         'records' => $visibleRecords,

@@ -1013,6 +1013,11 @@ class DocumentStudioService
             return false;
         }
 
+        // Never overwrite any template that an administrator has edited or published dynamically
+        if ($template->updated_by_id !== null || (int) $template->draft_revision > 1) {
+            return false;
+        }
+
         $state = $template->draft_state ?? [];
         $expectedPreset = $template->document_kind === DocumentTemplate::KIND_COTC
             ? OfficialBlueprintBuilder::COTC_PRESET
@@ -1022,31 +1027,8 @@ class DocumentStudioService
             return false;
         }
 
-        $serialized = json_encode($state);
-        if (is_string($serialized) && str_contains($serialized, 'cotc-official-template')) {
-            return true;
-        }
-
-        // Upgrade untouched or older system-generated baselines without overwriting manual admin customizations
-        if ((int) $template->draft_revision === 1 && $template->versions()->count() <= 2) {
-            return true;
-        }
-
-        if ($template->document_kind === DocumentTemplate::KIND_COTC
-            && is_string($serialized)
-            && str_contains($serialized, 'This certificate is proudly presented to')
-            && str_contains($serialized, 'TESDA-Accredited Caregiving Training & Assessment Institution')) {
-            return true;
-        }
-
-        if ($template->document_kind === DocumentTemplate::KIND_TOR
-            && is_string($serialized)
-            && str_contains($serialized, '"name":"competencies_table"')
-            && ! str_contains($serialized, '"name":"box_marks"')) {
-            return true;
-        }
-
-        return false;
+        // Only upgrade untouched system-seeded baselines
+        return $template->versions()->count() <= 1;
     }
 
     private function upgradeBaselineTemplate(DocumentTemplate $template, array $state, string $changelog): void

@@ -197,6 +197,28 @@ class OfficialDocumentManager
         return $refreshed;
     }
 
+    public function syncUnreleasedToActiveTemplate(OfficialDocument $document, User $admin): OfficialDocument
+    {
+        if ($document->status !== OfficialDocument::STATUS_GENERATED) {
+            return $document;
+        }
+
+        $document->loadMissing(['application.batch', 'application.trainingProgram']);
+        $application = $document->application;
+        if (! $application) {
+            return $document;
+        }
+
+        $activeVersion = $this->resolveActiveTemplateVersionFor($application, $document->type);
+        $wasFallback = (bool) data_get($document->metadata, 'rendered_via_fallback', false);
+
+        if ($activeVersion && ((int) $document->document_template_version_id !== (int) $activeVersion->id || $wasFallback)) {
+            return $this->refreshUnreleasedWithActiveTemplate($document, $admin);
+        }
+
+        return $document;
+    }
+
     public function resolveProgramIdForApplication(EnrollmentApplication $application): ?int
     {
         $application->loadMissing('batch');
@@ -205,13 +227,15 @@ class OfficialDocumentManager
             return (int) $programId;
         }
 
-        $programName = trim((string) ($application->program ?? ''));
+        $programName = preg_replace('/\s+/', ' ', trim((string) ($application->program ?? ''))) ?? '';
         if ($programName === '') {
             return null;
         }
 
+        $normalized = strtolower($programName);
         $matchedId = TrainingProgram::query()
-            ->whereRaw('LOWER(name) = ?', [strtolower($programName)])
+            ->whereRaw('LOWER(TRIM(name)) = ?', [$normalized])
+            ->orWhereRaw('LOWER(TRIM(code)) = ?', [$normalized])
             ->value('id');
 
         return $matchedId !== null ? (int) $matchedId : null;
