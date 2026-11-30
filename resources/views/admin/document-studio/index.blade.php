@@ -142,8 +142,8 @@
 
                             <div class="flex flex-wrap items-center justify-end gap-1.5">
                                 @if($latestDraft)
-                                    <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-200 dark:bg-amber-950/70 dark:text-amber-200 dark:border-amber-800">
-                                        Previewing Edited Draft
+                                    <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-200 dark:bg-amber-950/70 dark:text-amber-200 dark:border-amber-800" title="Open PDFme Designer and click Publish so trainees receive these edits">
+                                        Previewing Edited Draft · Publish to apply
                                     </span>
                                 @endif
                                 <!-- Scope Badge -->

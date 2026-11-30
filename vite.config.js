@@ -30,6 +30,7 @@ export default defineConfig({
                 'resources/js/document-studio/studio.js',
                 'resources/js/document-studio/pdfme-adapter.js',
                 'resources/js/document-studio/preview.js',
+                'resources/js/document-studio/training-records-renderer.js',
                 'resources/js/document-studio/new-document.js',
                 'resources/js/document-studio/upload.js',
             ],

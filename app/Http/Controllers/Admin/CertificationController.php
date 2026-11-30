@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Jobs\GenerateBatchTorExport;
 use App\Models\AdminActivityLog;
 use App\Models\BatchDocumentExport;
+use App\Models\DocumentAsset;
+use App\Models\DocumentTemplate;
 use App\Models\DocumentTemplateVersion;
 use App\Models\EnrollmentApplication;
 use App\Models\OfficialDocument;
@@ -13,8 +15,10 @@ use App\Models\OfficialDocumentDownload;
 use App\Models\TrainingBatch;
 use App\Services\CompletionEligibilityService;
 use App\Services\DocumentStudio\DocumentStudioService;
+use App\Services\DocumentStudio\PlaceholderRegistry;
 use App\Services\OfficialDocumentManager;
 use Illuminate\Filesystem\FilesystemAdapter;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -132,9 +136,110 @@ class CertificationController extends Controller
         OfficialDocumentManager $manager,
     ): RedirectResponse {
         $officialDocument = $manager->syncUnreleasedToActiveTemplate($officialDocument, $request->user());
-        $manager->releaseCotc($officialDocument, $request->user());
+        $released = $manager->releaseCotc($officialDocument, $request->user());
+
+        if (data_get($released->metadata, 'needs_browser_pdfme_render') === true) {
+            return back()
+                ->with('saved', 'COTC released. Applying your active Document Studio design...')
+                ->with('pending_studio_render_document_id', $released->id);
+        }
 
         return back()->with('saved', 'COTC released. The trainee now has one download.');
+    }
+
+    public function renderPayload(
+        OfficialDocument $officialDocument,
+        OfficialDocumentManager $manager,
+        CompletionEligibilityService $eligibility,
+    ): JsonResponse {
+        $this->assertTorIssuable($officialDocument, $eligibility);
+        $officialDocument->loadMissing(['application', 'documentTemplateVersion.template.assets']);
+        abort_unless($officialDocument->application, 404);
+
+        if ($officialDocument->status === OfficialDocument::STATUS_GENERATED) {
+            $activeVersion = $manager->resolveActiveTemplateVersionFor($officialDocument->application, $officialDocument->type);
+            if ($activeVersion && (int) $officialDocument->document_template_version_id !== (int) $activeVersion->id) {
+                $officialDocument->update(['document_template_version_id' => $activeVersion->id]);
+                $officialDocument->load('documentTemplateVersion.template.assets');
+            }
+        }
+
+        $version = $officialDocument->documentTemplateVersion;
+        if (! $version
+            || $version->engine !== DocumentTemplate::ENGINE_PDFME
+            || ! $version->verifyChecksum()) {
+            return response()->json([
+                'message' => 'No valid published PDFme template version is active for this document.',
+            ], 422);
+        }
+
+        $templateState = is_array($version->editor_state) ? $version->editor_state : [];
+        unset($templateState['_asset_integrity']);
+        $templateState['document_kind'] = $officialDocument->type;
+
+        $assets = $version->template
+            ? $version->template->assets
+                ->where('type', '!=', DocumentAsset::TYPE_PDF_SOURCE)
+                ->values()
+                ->map(fn (DocumentAsset $asset): array => [
+                    'id' => $asset->id,
+                    'url' => route('admin.document-studio.assets.stream', $asset, false),
+                ])
+                ->all()
+            : [];
+
+        $values = PlaceholderRegistry::resolveForEnrollment(
+            $officialDocument->application,
+            $officialDocument->type,
+            $officialDocument,
+        );
+
+        return response()->json([
+            'document_id' => $officialDocument->id,
+            'document_number' => $officialDocument->document_number,
+            'type' => $officialDocument->type,
+            'status' => $officialDocument->status,
+            'template_version_id' => $version->id,
+            'template_version_number' => $version->version_number,
+            'templateState' => $templateState,
+            'values' => $values,
+            'assets' => $assets,
+            'storeUrl' => route('admin.learning.documents.store-rendered-pdf', $officialDocument, false),
+        ]);
+    }
+
+    public function storeRenderedPdf(
+        Request $request,
+        OfficialDocument $officialDocument,
+        OfficialDocumentManager $manager,
+        CompletionEligibilityService $eligibility,
+    ): JsonResponse {
+        $this->assertTorIssuable($officialDocument, $eligibility);
+        $validated = $request->validate([
+            'pdf' => ['required', 'file', 'max:51200'],
+            'template_version_id' => ['required', 'integer', 'min:1'],
+        ]);
+
+        $pdfBytes = file_get_contents($request->file('pdf')->getRealPath());
+        if (! is_string($pdfBytes)) {
+            return response()->json(['message' => 'Could not read uploaded PDF bytes.'], 422);
+        }
+
+        $stored = $manager->storeRenderedStudioPdf(
+            $officialDocument,
+            $pdfBytes,
+            (int) $validated['template_version_id'],
+            $request->user(),
+        );
+        $stored->loadMissing('documentTemplateVersion');
+
+        return response()->json([
+            'ok' => true,
+            'document_id' => $stored->id,
+            'document_number' => $stored->document_number,
+            'version_number' => $stored->documentTemplateVersion?->version_number,
+            'sha256' => $stored->sha256,
+        ]);
     }
 
     public function preview(
@@ -179,6 +284,12 @@ class CertificationController extends Controller
 
     private function documentGenerationRedirect(OfficialDocument $document, string $actionPhrase): RedirectResponse
     {
+        if (data_get($document->metadata, 'needs_browser_pdfme_render') === true) {
+            return back()
+                ->with('saved', strtoupper($document->type).' '.$actionPhrase.' as '.$document->document_number.' — applying your active Document Studio design...')
+                ->with('pending_studio_render_document_id', $document->id);
+        }
+
         if (data_get($document->metadata, 'rendered_via_fallback') === true) {
             return back()->with(
                 'warning',

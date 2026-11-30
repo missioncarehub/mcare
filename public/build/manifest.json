@@ -119,7 +119,7 @@
     "isDynamicEntry": true
   },
   "resources/css/app.css": {
-    "file": "assets/app-CTopLtLT.css",
+    "file": "assets/app-ClqAmSpe.css",
     "name": "app",
     "names": [
       "app.css"
@@ -226,6 +226,15 @@
       "resources/js/document-studio/fabric-adapter.js",
       "resources/js/document-studio/rkword-adapter.js",
       "resources/js/document-studio/pdfme-adapter.js"
+    ]
+  },
+  "resources/js/document-studio/training-records-renderer.js": {
+    "file": "assets/training-records-renderer-CktSUI4B.js",
+    "name": "training-records-renderer",
+    "src": "resources/js/document-studio/training-records-renderer.js",
+    "isEntry": true,
+    "imports": [
+      "_pdfme-render-W9Gx6e0J.js"
     ]
   },
   "resources/js/document-studio/upload.js": {

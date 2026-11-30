@@ -689,6 +689,12 @@ Route::middleware('throttle:global-web')->group(function () {
                 Route::post('/learning/official-documents/{officialDocument}/refresh-template', [CertificationController::class, 'refreshTemplate'])
                     ->middleware(['permission:official-documents.manage', 'throttle:sensitive-mutation'])
                     ->name('learning.documents.refresh-template');
+                Route::get('/learning/official-documents/{officialDocument}/render-payload', [CertificationController::class, 'renderPayload'])
+                    ->middleware(['permission:official-documents.manage'])
+                    ->name('learning.documents.render-payload');
+                Route::post('/learning/official-documents/{officialDocument}/store-rendered-pdf', [CertificationController::class, 'storeRenderedPdf'])
+                    ->middleware(['permission:official-documents.manage', 'throttle:sensitive-mutation'])
+                    ->name('learning.documents.store-rendered-pdf');
                 Route::get('/learning/official-documents/{officialDocument}/preview', [CertificationController::class, 'preview'])
                     ->middleware(['permission:official-documents.manage', 'throttle:document-downloads'])
                     ->name('learning.documents.preview');

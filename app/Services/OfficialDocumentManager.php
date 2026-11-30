@@ -197,6 +197,74 @@ class OfficialDocumentManager
         return $refreshed;
     }
 
+    public function storeRenderedStudioPdf(
+        OfficialDocument $document,
+        string $pdfBytes,
+        int $templateVersionId,
+        User $admin,
+    ): OfficialDocument {
+        if (! str_starts_with($pdfBytes, '%PDF-') || strlen($pdfBytes) > 50 * 1024 * 1024) {
+            throw ValidationException::withMessages([
+                'pdf' => 'The rendered file is not a valid PDF document.',
+            ]);
+        }
+
+        $stored = DB::transaction(function () use ($document, $pdfBytes, $templateVersionId): OfficialDocument {
+            $locked = OfficialDocument::query()->lockForUpdate()->findOrFail($document->id);
+
+            $needsBrowserSync = (bool) data_get($locked->metadata, 'needs_browser_pdfme_render', false)
+                || (bool) data_get($locked->metadata, 'rendered_via_fallback', false);
+
+            if ($locked->status !== OfficialDocument::STATUS_GENERATED && ! $needsBrowserSync) {
+                throw ValidationException::withMessages([
+                    'document' => 'Released or finalized documents cannot be overwritten. Use Reissue to create a new version.',
+                ]);
+            }
+
+            if ((int) $locked->document_template_version_id !== $templateVersionId) {
+                throw ValidationException::withMessages([
+                    'template_version_id' => 'The template version changed before the PDF finished rendering. Please retry.',
+                ]);
+            }
+
+            $disk = $locked->storage_disk ?: (string) config('official_documents.disk', 'local');
+            $path = filled($locked->file_path) ? $locked->file_path : $this->documentPath($locked);
+
+            if (! Storage::disk($disk)->put($path, $pdfBytes)) {
+                throw new \RuntimeException('The rendered Document Studio PDF could not be stored.');
+            }
+
+            $metadata = is_array($locked->metadata) ? $locked->metadata : [];
+            unset(
+                $metadata['rendered_via_fallback'],
+                $metadata['fallback_renderer'],
+                $metadata['fallback_reason'],
+                $metadata['needs_browser_pdfme_render'],
+            );
+            $metadata['rendered_by'] = 'browser_pdfme';
+
+            $locked->update([
+                'storage_disk' => $disk,
+                'file_path' => $path,
+                'sha256' => hash('sha256', $pdfBytes),
+                'generated_at' => $locked->generated_at ?? now(),
+                'generation_error' => null,
+                'metadata' => $metadata,
+            ]);
+
+            return $locked->fresh();
+        });
+
+        AdminActivityLog::record($admin, 'admin.official-document.studio-pdf-stored', $stored, [
+            'application_id' => $stored->enrollment_application_id,
+            'type' => $stored->type,
+            'template_version_id' => $templateVersionId,
+            'sha256' => $stored->sha256,
+        ]);
+
+        return $stored;
+    }
+
     public function syncUnreleasedToActiveTemplate(OfficialDocument $document, User $admin): OfficialDocument
     {
         if ($document->status !== OfficialDocument::STATUS_GENERATED) {
@@ -328,7 +396,13 @@ class OfficialDocumentManager
 
         try {
             $metadata = is_array($document->metadata) ? $document->metadata : [];
-            unset($metadata['rendered_via_fallback'], $metadata['fallback_renderer'], $metadata['fallback_reason']);
+            unset(
+                $metadata['rendered_via_fallback'],
+                $metadata['fallback_renderer'],
+                $metadata['fallback_reason'],
+                $metadata['needs_browser_pdfme_render'],
+                $metadata['rendered_by'],
+            );
             $document->metadata = $metadata;
 
             if ($document->document_template_version_id !== null) {
@@ -344,6 +418,10 @@ class OfficialDocumentManager
             }
 
             $renderedMetadata = is_array($document->metadata) ? $document->metadata : [];
+            if ($document->document_template_version_id !== null
+                && ! ($renderedMetadata['rendered_via_fallback'] ?? false)) {
+                $renderedMetadata['rendered_by'] = 'server_pdfme';
+            }
 
             $generated = DB::transaction(function () use ($document, $path, $pdf, $renderedMetadata): OfficialDocument {
                 $locked = OfficialDocument::query()->lockForUpdate()->findOrFail($document->id);
@@ -424,10 +502,30 @@ class OfficialDocumentManager
         // Re-render custom Studio templates upon release so {{release_date}}, {{issued_date}}, and live signatory fields match the exact release action timestamp.
         if ($released->document_template_version_id !== null && filled($released->file_path)) {
             try {
-                $refreshedPdf = app(DocumentStudioRenderer::class)->render($released);
-                if (str_starts_with($refreshedPdf, '%PDF-')
+                $priorMetadata = is_array($released->metadata) ? $released->metadata : [];
+                $releaseProbe = clone $released;
+                $probeMeta = $priorMetadata;
+                unset($probeMeta['rendered_via_fallback'], $probeMeta['fallback_renderer'], $probeMeta['fallback_reason'], $probeMeta['needs_browser_pdfme_render']);
+                $releaseProbe->metadata = $probeMeta;
+
+                $refreshedPdf = app(DocumentStudioRenderer::class)->render($releaseProbe);
+                $usedFallbackOnRelease = (bool) data_get($releaseProbe->metadata, 'rendered_via_fallback', false);
+
+                if (! $usedFallbackOnRelease
+                    && str_starts_with($refreshedPdf, '%PDF-')
                     && Storage::disk($released->storage_disk)->put($released->file_path, $refreshedPdf)) {
-                    $released->forceFill(['sha256' => hash('sha256', $refreshedPdf)])->save();
+                    $probeMeta['rendered_by'] = 'server_pdfme';
+                    $released->forceFill([
+                        'sha256' => hash('sha256', $refreshedPdf),
+                        'metadata' => $probeMeta,
+                    ])->save();
+                    $released = $released->fresh();
+                } elseif ($usedFallbackOnRelease) {
+                    // Never clobber an existing PDFme file on disk with FPDF fallback; trigger browser PDFme sync for exact release date.
+                    $updatedMeta = array_merge($priorMetadata, [
+                        'needs_browser_pdfme_render' => true,
+                    ]);
+                    $released->forceFill(['metadata' => $updatedMeta])->save();
                     $released = $released->fresh();
                 }
             } catch (\Throwable $exception) {

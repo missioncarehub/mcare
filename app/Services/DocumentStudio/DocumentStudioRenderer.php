@@ -4,6 +4,7 @@ namespace App\Services\DocumentStudio;
 
 use App\Contracts\OfficialDocumentRenderer;
 use App\Models\DocumentAsset;
+use App\Models\DocumentTemplate;
 use App\Models\DocumentTemplateVersion;
 use App\Models\OfficialDocument;
 use App\Services\FpdfOfficialDocumentRenderer;
@@ -48,6 +49,7 @@ class DocumentStudioRenderer implements OfficialDocumentRenderer
                 'document_id' => $document->id,
                 'template_version_id' => $version->id,
                 'reason' => 'studio_render_failed',
+                'error' => mb_substr($e->getMessage(), 0, 500),
             ]);
 
             if ($document->exists) {
@@ -55,6 +57,7 @@ class DocumentStudioRenderer implements OfficialDocumentRenderer
                     'rendered_via_fallback' => true,
                     'fallback_renderer' => 'fpdf',
                     'fallback_reason' => 'studio_render_failed',
+                    'needs_browser_pdfme_render' => $version->engine === DocumentTemplate::ENGINE_PDFME,
                 ]);
             }
 

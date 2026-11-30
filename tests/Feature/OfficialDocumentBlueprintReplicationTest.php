@@ -14,6 +14,7 @@ use App\Services\DocumentStudio\PlaceholderRegistry;
 use App\Services\OfficialDocumentManager;
 use App\Support\RolePermissionMatrix;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Tests\Concerns\CreatesLmsTestData;
 use Tests\TestCase;
@@ -234,5 +235,97 @@ class OfficialDocumentBlueprintReplicationTest extends TestCase
         $this->actingAs($admin)
             ->post(route('admin.learning.documents.refresh-template', $document))
             ->assertSessionHasErrors('document');
+    }
+
+    public function test_render_payload_and_store_rendered_pdf_bridge_syncs_browser_pdfme_design_for_trainees(): void
+    {
+        Storage::fake('local');
+        RolePermissionMatrix::ensureConfigured();
+
+        $admin = $this->lmsUser('admin');
+        RolePermissionMatrix::syncUser($admin);
+
+        $studio = app(DocumentStudioService::class);
+        $studio->ensureDefaultTemplates();
+
+        $nc2 = TrainingProgram::query()->where('code', 'CAREGIVING-NC-II')->firstOrFail();
+        $cotcTemplate = DocumentTemplate::query()
+            ->where('document_kind', DocumentTemplate::KIND_COTC)
+            ->where('training_program_id', $nc2->id)
+            ->firstOrFail();
+        $cotcVersion = $cotcTemplate->activeVersion;
+
+        $batch = $this->lmsBatch(['training_program_id' => $nc2->id]);
+        ['application' => $enrollment] = $this->lmsTrainee($batch, [
+            'training_program_id' => $nc2->id,
+            'program' => 'Caregiving NC II',
+            'first_name' => 'Kevin',
+            'last_name' => 'Ortega',
+            'learning_status' => EnrollmentApplication::LEARNING_GRADUATED,
+        ]);
+
+        $manager = app(OfficialDocumentManager::class);
+        $cotc = $manager->queue($enrollment, OfficialDocument::TYPE_COTC, $admin);
+
+        // Simulate shared hosting where server Node fell back to FPDF
+        $cotc->update([
+            'metadata' => [
+                'rendered_via_fallback' => true,
+                'fallback_renderer' => 'fpdf',
+                'needs_browser_pdfme_render' => true,
+            ],
+        ]);
+
+        // 1. Render payload returns the active published PDFme schema + authoritative trainee values
+        $payloadResponse = $this->actingAs($admin)
+            ->getJson(route('admin.learning.documents.render-payload', $cotc))
+            ->assertOk()
+            ->assertJsonPath('document_id', $cotc->id)
+            ->assertJsonPath('template_version_id', $cotcVersion->id)
+            ->assertJsonPath('templateState.document_kind', 'cotc')
+            ->assertJsonPath('values.trainee_name', 'KEVIN ORTEGA');
+
+        $this->assertNotEmpty($payloadResponse->json('templateState.schemas'));
+
+        // 2. Uploading the browser-rendered PDFme PDF replaces the fallback file and clears fallback flags
+        $fakePdfmeBytes = '%PDF-1.7 browser rendered pdfme cotc for kevin ortega';
+        $uploadedPdf = UploadedFile::fake()->createWithContent('MCARE-COTC.pdf', $fakePdfmeBytes);
+
+        $this->actingAs($admin)
+            ->postJson(route('admin.learning.documents.store-rendered-pdf', $cotc), [
+                'pdf' => $uploadedPdf,
+                'template_version_id' => $cotcVersion->id,
+            ])
+            ->assertOk()
+            ->assertJsonPath('ok', true)
+            ->assertJsonPath('version_number', $cotcVersion->version_number);
+
+        $stored = $cotc->fresh();
+        $this->assertSame($fakePdfmeBytes, Storage::disk($stored->storage_disk)->get($stored->file_path));
+        $this->assertSame(hash('sha256', $fakePdfmeBytes), $stored->sha256);
+        $this->assertSame('browser_pdfme', data_get($stored->metadata, 'rendered_by'));
+        $this->assertNull(data_get($stored->metadata, 'rendered_via_fallback'));
+        $this->assertNull(data_get($stored->metadata, 'needs_browser_pdfme_render'));
+
+        // 3. Rejects invalid non-PDF uploads
+        $badUpload = UploadedFile::fake()->createWithContent('fake.pdf', 'NOT A REAL PDF');
+        $this->actingAs($admin)
+            ->postJson(route('admin.learning.documents.store-rendered-pdf', $stored), [
+                'pdf' => $badUpload,
+                'template_version_id' => $cotcVersion->id,
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('pdf');
+
+        // 4. Rejects overwriting an already finalized released document
+        $stored->update(['status' => OfficialDocument::STATUS_RELEASED, 'released_at' => now()]);
+        $anotherPdf = UploadedFile::fake()->createWithContent('overwrite.pdf', '%PDF-1.7 attempt');
+        $this->actingAs($admin)
+            ->postJson(route('admin.learning.documents.store-rendered-pdf', $stored), [
+                'pdf' => $anotherPdf,
+                'template_version_id' => $cotcVersion->id,
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('document');
     }
 }

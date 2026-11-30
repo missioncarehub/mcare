@@ -1,5 +1,9 @@
 @extends('admin.layouts.app', ['title' => 'Training Records | MCARE Admin'])
 
+@push('scripts')
+    @vite(['resources/js/document-studio/training-records-renderer.js'])
+@endpush
+
 @section('content')
 @php
     $cotcType = \App\Models\OfficialDocument::TYPE_COTC;
@@ -7,6 +11,10 @@
     $activeTab = ($activeTab ?? 'active') === 'graduates' ? 'graduates' : 'active';
     $isGraduatesTab = $activeTab === 'graduates';
     $visibleRecords = $isGraduatesTab ? $graduates : $activeTrainees;
+    $pendingStudioRenderId = session('pending_studio_render_document_id');
+    $pendingStudioPayloadUrl = $pendingStudioRenderId
+        ? route('admin.learning.documents.render-payload', $pendingStudioRenderId, false)
+        : '';
     $tabQuery = fn (string $tab): array => array_filter([
         'tab' => $tab === 'active' ? null : $tab,
         'batch_id' => $filters['batch_id'] ?? null,
@@ -14,7 +22,10 @@
         'eligibility' => $filters['eligibility'] ?? null,
     ], fn ($value) => filled($value));
 @endphp
-<section class="space-y-6">
+<section class="space-y-6"
+         data-training-records-studio-root
+         data-pending-studio-render-id="{{ $pendingStudioRenderId ?? '' }}"
+         data-pending-studio-payload-url="{{ $pendingStudioPayloadUrl }}">
     <header class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex flex-wrap items-center gap-2">
             <a href="{{ route('admin.document-studio.index') }}" class="primary-action inline-flex items-center gap-2">
@@ -46,6 +57,8 @@
             {{ session('warning') }}
         </div>
     @endif
+
+    <div data-studio-sync-banner role="status" aria-live="polite" hidden></div>
 
     <p class="text-sm leading-6 text-slate-600">Generate COTC and Generate TOR use the active certificate template for each training program. Manage Certificate templates and customize credentials, logos, and signatories in <a href="{{ route('admin.document-studio.index') }}" class="font-bold text-indigo-700 hover:text-indigo-900">Document Studio</a>. Enrollment ID and document number stay on every file.</p>
 
