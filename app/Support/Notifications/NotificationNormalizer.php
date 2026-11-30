@@ -103,78 +103,121 @@ final class NotificationNormalizer
     }
 
     /**
+     * Resolve the exact NotificationCategory for both v2 payloads and legacy v1 rows
+     * (including AdminOperationsNotification domain events and URL fallbacks).
+     *
      * @param  array<string, mixed>  $data
      */
     public static function resolveCategory(string $type, array $data = []): NotificationCategory
     {
-        if (isset($data['category']) && is_string($data['category'])) {
-            $parsed = NotificationCategory::tryFrom($data['category']);
-            if ($parsed !== null) {
-                return $parsed;
-            }
+        $explicit = isset($data['category']) && is_string($data['category'])
+            ? NotificationCategory::tryFrom($data['category'])
+            : null;
+
+        // Specific non-operations categories on v2 payloads are authoritative immediately.
+        if ($explicit !== null && ($explicit !== NotificationCategory::Operations || $type !== AdminOperationsNotification::class)) {
+            return $explicit;
         }
 
         if ($type === AdminAnnouncementNotification::class && ($data['kind'] ?? null) === 'reminder') {
             return NotificationCategory::Admissions;
         }
 
-        if ($type === AdminOperationsNotification::class && isset($data['event']) && is_string($data['event'])) {
-            $event = strtolower($data['event']);
-            if (str_starts_with($event, 'admission.') || str_starts_with($event, 'enrollment.') || str_starts_with($event, 'payment.')) {
+        $event = strtolower(trim((string) ($data['event'] ?? '')));
+        if ($event !== '') {
+            if (str_starts_with($event, 'admission.')
+                || str_starts_with($event, 'enrollment.')
+                || str_starts_with($event, 'payment.')
+                || str_starts_with($event, 'application.')) {
                 return NotificationCategory::Admissions;
             }
-            if (str_starts_with($event, 'career.') || str_starts_with($event, 'alumni.')) {
+
+            if (str_starts_with($event, 'career.')
+                || str_starts_with($event, 'alumni.')
+                || str_starts_with($event, 'historical-alumni.')
+                || str_starts_with($event, 'historical_alumni.')) {
                 return NotificationCategory::Careers;
             }
-            if (str_starts_with($event, 'credential.') || str_starts_with($event, 'graduation.')) {
+
+            if (str_starts_with($event, 'credential.')
+                || str_starts_with($event, 'graduation.')
+                || str_starts_with($event, 'learning.')
+                || str_starts_with($event, 'cotc.')
+                || str_starts_with($event, 'tor.')
+                || str_starts_with($event, 'official-document.')) {
                 return NotificationCategory::Credentials;
             }
+
+            if (str_starts_with($event, 'lms.')
+                || str_starts_with($event, 'classroom.')
+                || str_starts_with($event, 'module.')
+                || str_starts_with($event, 'quiz.')
+                || str_starts_with($event, 'trainer.')
+                || str_starts_with($event, 'attendance.')) {
+                return NotificationCategory::Classroom;
+            }
+        }
+
+        if ($type === AdminOperationsNotification::class) {
+            $url = strtolower((string) ($data['url'] ?? ''));
+            if ($url !== '') {
+                if (str_contains($url, '/admin/applications')
+                    || str_contains($url, '/admin/enrollments')
+                    || str_contains($url, '/admin/payments')
+                    || str_contains($url, '/applications/status')) {
+                    return NotificationCategory::Admissions;
+                }
+
+                if (str_contains($url, '/alumni-jobs')
+                    || str_contains($url, '/historical-alumni')
+                    || str_contains($url, '/career-hub')) {
+                    return NotificationCategory::Careers;
+                }
+
+                if (str_contains($url, '/document-studio')
+                    || str_contains($url, '/official-documents')
+                    || str_contains($url, '/documents/cotc')) {
+                    return NotificationCategory::Credentials;
+                }
+
+                if (str_contains($url, '/learning/modules')
+                    || str_contains($url, '/learning/quizzes')
+                    || str_contains($url, '/classroom-comments')) {
+                    return NotificationCategory::Classroom;
+                }
+            }
+        }
+
+        if ($explicit !== null) {
+            return $explicit;
         }
 
         return self::legacyClassCategoryMap()[$type] ?? NotificationCategory::Operations;
     }
 
     /**
-     * Scope a notifications query to a specific category (compatible with both v2 JSON and legacy v1 rows).
+     * Scope a notifications query to a specific category in an engine-agnostic way
+     * (avoiding MariaDB vs MySQL json_extract quoted-path incompatibilities on TEXT columns
+     * and guaranteeing 100% parity with resolveCategory()).
      */
     public static function applyCategoryScope(Builder|MorphMany $query, NotificationCategory $category): Builder|MorphMany
     {
-        $legacyTypes = [];
-        foreach (self::legacyClassCategoryMap() as $class => $mapped) {
-            if ($mapped === $category && $class !== AdminAnnouncementNotification::class) {
-                $legacyTypes[] = $class;
-            }
+        $matchingIds = (clone $query)
+            ->select(['id', 'type', 'data'])
+            ->get()
+            ->filter(function (DatabaseNotification $notification) use ($category): bool {
+                $data = is_array($notification->data) ? $notification->data : [];
+
+                return self::resolveCategory($notification->type, $data) === $category;
+            })
+            ->pluck('id')
+            ->all();
+
+        if ($matchingIds === []) {
+            return $query->whereRaw('1 = 0');
         }
 
-        return $query->where(function ($sub) use ($category, $legacyTypes): void {
-            $sub->where('data->category', $category->value);
-
-            if ($legacyTypes !== []) {
-                $sub->orWhere(function ($legacy) use ($legacyTypes): void {
-                    $legacy->whereNull('data->category')
-                        ->whereIn('type', $legacyTypes);
-                });
-            }
-
-            if ($category === NotificationCategory::Admissions) {
-                $sub->orWhere(function ($legacyReminder): void {
-                    $legacyReminder->whereNull('data->category')
-                        ->where('type', AdminAnnouncementNotification::class)
-                        ->where('data->kind', 'reminder');
-                });
-            }
-
-            if ($category === NotificationCategory::Classroom) {
-                $sub->orWhere(function ($legacyAnnouncement): void {
-                    $legacyAnnouncement->whereNull('data->category')
-                        ->where('type', AdminAnnouncementNotification::class)
-                        ->where(function ($kindSub): void {
-                            $kindSub->whereNull('data->kind')
-                                ->orWhere('data->kind', '!=', 'reminder');
-                        });
-                });
-            }
-        });
+        return $query->whereIn('id', $matchingIds);
     }
 
     /**

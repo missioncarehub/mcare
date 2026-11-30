@@ -52,11 +52,11 @@ enum NotificationCategory: string
     {
         return match ($role) {
             'admin' => [
-                self::Operations,
                 self::Admissions,
                 self::Classroom,
                 self::Credentials,
                 self::Careers,
+                self::Operations,
             ],
             'trainer' => [
                 self::Classroom,

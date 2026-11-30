@@ -369,4 +369,77 @@ class NotificationHubLifecycleTest extends TestCase
             $trainee->unreadNotifications()->where('data->event', 'credential.cotc_released')->first()
         );
     }
+
+    public function test_legacy_admin_operations_notifications_distribute_accurately_across_category_tabs(): void
+    {
+        $admin = $this->lmsUser('admin');
+
+        $legacyFixtures = [
+            [
+                'title' => 'New training application',
+                'message' => 'Maria Santos submitted application MCA-2026-000001.',
+                'url' => '/admin/applications/1',
+                'event' => 'admission.submitted',
+            ],
+            [
+                'title' => 'Paid application ready for review',
+                'message' => 'Verified payment ready for account review.',
+                'url' => '/admin/enrollments/10',
+                'event' => 'enrollment.review.released',
+            ],
+            [
+                'title' => 'Historical alumni claim submitted',
+                'message' => 'A graduate submitted an on-site claim.',
+                'url' => '/admin/historical-alumni',
+                'event' => 'historical-alumni.claim.submitted',
+            ],
+            [
+                'title' => 'Career application received',
+                'message' => 'Elena Reyes applied for Private Duty Nurse.',
+                'url' => '/admin/learning/alumni-jobs',
+                'event' => 'career.application.received',
+            ],
+            [
+                'title' => 'Contact admin message',
+                'message' => 'Trainee sent a support inquiry.',
+                'url' => '/admin/contact-messages',
+                'event' => 'account.contact.received',
+            ],
+        ];
+
+        foreach ($legacyFixtures as $fixture) {
+            $admin->notifications()->create([
+                'id' => (string) Str::uuid(),
+                'type' => \App\Notifications\AdminOperationsNotification::class,
+                'data' => $fixture, // Legacy v1 row: no 'category' or 'version'
+                'read_at' => null,
+            ]);
+        }
+
+        // Admissions tab shows the 2 admissions/enrollment items and excludes careers/operations
+        $this->actingAs($admin)
+            ->get(route('notifications.index', ['category' => 'admissions']))
+            ->assertOk()
+            ->assertSee('New training application')
+            ->assertSee('Paid application ready for review')
+            ->assertDontSee('Career application received')
+            ->assertDontSee('Contact admin message');
+
+        // Careers tab shows both career applications AND historical alumni claims
+        $this->actingAs($admin)
+            ->get(route('notifications.index', ['category' => 'careers']))
+            ->assertOk()
+            ->assertSee('Historical alumni claim submitted')
+            ->assertSee('Career application received')
+            ->assertDontSee('New training application')
+            ->assertDontSee('Contact admin message');
+
+        // System & Operations tab shows only genuine system/contact items
+        $this->actingAs($admin)
+            ->get(route('notifications.index', ['category' => 'operations']))
+            ->assertOk()
+            ->assertSee('Contact admin message')
+            ->assertDontSee('New training application')
+            ->assertDontSee('Historical alumni claim submitted');
+    }
 }

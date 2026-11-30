@@ -179,9 +179,10 @@ class NotificationHub
         }
 
         $existing = $recipient->unreadNotifications()
-            ->where('data->dedupe_key', $key)
             ->latest()
-            ->first();
+            ->limit(100)
+            ->get()
+            ->first(fn ($item): bool => is_array($item->data) && ($item->data['dedupe_key'] ?? null) === $key);
 
         if (! $existing) {
             $data['dedupe_key'] = $key;

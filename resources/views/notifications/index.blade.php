@@ -10,7 +10,9 @@
     $availableCategories = $availableCategories ?? [];
     $activeCategory = $activeCategory ?? null;
     $activeFilter = $activeFilter ?? 'all';
+    $totalCount = $totalCount ?? $notifications->total();
     $totalUnreadCount = $totalUnreadCount ?? 0;
+    $categoryTotalCounts = $categoryTotalCounts ?? [];
     $categoryUnreadCounts = $categoryUnreadCounts ?? [];
 @endphp
 
@@ -64,6 +66,11 @@
             >
                 <x-dashboard-icon name="bell" class="h-4 w-4 shrink-0" />
                 <span>All</span>
+                @if ($totalCount > 0)
+                    <span class="inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-[11px] font-extrabold leading-none {{ $isAllActive ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600' }}">
+                        {{ $totalCount > 99 ? '99+' : $totalCount }}
+                    </span>
+                @endif
             </a>
 
             <a
@@ -83,6 +90,8 @@
                 @php
                     $isCategoryActive = $activeCategory === $category;
                     $catUnread = (int) ($categoryUnreadCounts[$category->value] ?? 0);
+                    $catTotal = (int) ($categoryTotalCounts[$category->value] ?? 0);
+                    $catBadgeCount = $catUnread > 0 ? $catUnread : $catTotal;
                     $catParams = ['category' => $category->value];
                     if ($activeCategory !== null && $activeFilter === 'unread') {
                         $catParams['filter'] = 'unread';
@@ -95,9 +104,12 @@
                 >
                     <x-dashboard-icon :name="$category->icon()" class="h-4 w-4 shrink-0" />
                     <span>{{ $category->label() }}</span>
-                    @if ($catUnread > 0)
-                        <span class="inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-[11px] font-extrabold leading-none {{ $isCategoryActive ? 'bg-white/20 text-white' : 'bg-purple-100 text-purple-800' }}">
-                            {{ $catUnread > 99 ? '99+' : $catUnread }}
+                    @if ($catBadgeCount > 0)
+                        <span
+                            title="{{ $catUnread > 0 ? $catUnread.' unread of '.$catTotal : $catTotal.' total' }}"
+                            class="inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-[11px] font-extrabold leading-none {{ $isCategoryActive ? 'bg-white/20 text-white' : ($catUnread > 0 ? 'bg-purple-100 text-purple-800' : 'bg-slate-100 text-slate-600') }}"
+                        >
+                            {{ $catBadgeCount > 99 ? '99+' : $catBadgeCount }}
                         </span>
                     @endif
                 </a>
@@ -106,7 +118,10 @@
 
         @if ($activeCategory !== null)
             <div class="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-slate-600">
-                <span>Showing <strong class="text-slate-900">{{ $activeCategory->label() }}</strong>{{ $activeFilter === 'unread' ? ' (unread only)' : '' }}</span>
+                <span>
+                    Showing <strong class="text-slate-900">{{ $activeCategory->label() }}</strong>
+                    ({{ $notifications->total() }} {{ Str::plural('notification', $notifications->total()) }}{{ $activeFilter === 'unread' ? ', unread only' : '' }})
+                </span>
                 <div class="flex items-center gap-2">
                     @if ($activeFilter === 'unread')
                         <a href="{{ route('notifications.index', ['category' => $activeCategory->value]) }}" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-bold text-slate-700 hover:border-purple-200 hover:text-purple-800">Show all in category</a>
