@@ -2,7 +2,9 @@
 
 namespace App\Notifications;
 
+use App\Enums\NotificationCategory;
 use App\Models\EnrollmentApplication;
+use App\Support\Notifications\NotificationPayload;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -37,13 +39,20 @@ class ReplacementDocumentSubmittedNotification extends Notification implements S
     /** @return array<string, mixed> */
     public function toDatabase(object $notifiable): array
     {
-        return [
-            'title' => 'Replacement document received',
-            'message' => 'Your replacement '.$this->documentLabel.' was uploaded successfully and is currently waiting for registrar review.',
-            'url' => route('applications.status', ['application_number' => $this->applicationNumber ?? $this->application->enrollment_number]),
-            'icon' => 'file-check',
-            'enrollment_application_id' => $this->application->id,
-        ];
+        return (new NotificationPayload(
+            category: NotificationCategory::Admissions,
+            event: 'enrollment.replacement_submitted',
+            title: 'Replacement document received',
+            message: 'Your replacement '.$this->documentLabel.' was uploaded successfully and is currently waiting for registrar review.',
+            url: route('applications.status', ['application_number' => $this->applicationNumber ?? $this->application->enrollment_number]),
+            stage: 'application',
+            actionLabel: 'Check status',
+            icon: 'file-check',
+            dedupeKey: 'enrollment-replacement-user:'.$this->application->id,
+            meta: [
+                'enrollment_application_id' => $this->application->id,
+            ],
+        ))->toArray();
     }
 
     public function toMail(object $notifiable): MailMessage

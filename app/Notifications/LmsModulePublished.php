@@ -2,7 +2,9 @@
 
 namespace App\Notifications;
 
+use App\Enums\NotificationCategory;
 use App\Models\TrainingModule;
+use App\Support\Notifications\NotificationPayload;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -33,13 +35,19 @@ class LmsModulePublished extends Notification implements ShouldQueue
     /** @return array<string, mixed> */
     public function toDatabase(object $notifiable): array
     {
-        return [
-            'title' => 'New learning material: '.$this->module->title,
-            'message' => str($this->module->description)->limit(140)->toString(),
-            'url' => route('trainee.modules.show', $this->module),
-            'icon' => 'book-open',
-            'module_id' => $this->module->id,
-        ];
+        return (new NotificationPayload(
+            category: NotificationCategory::Classroom,
+            event: 'lms.module_published',
+            title: 'New learning material: '.$this->module->title,
+            message: str($this->module->description)->limit(140)->toString(),
+            url: route('trainee.modules.show', $this->module),
+            stage: 'training',
+            actionLabel: 'Open module',
+            icon: 'book-open',
+            meta: [
+                'module_id' => $this->module->id,
+            ],
+        ))->toArray();
     }
 
     public function toMail(object $notifiable): MailMessage

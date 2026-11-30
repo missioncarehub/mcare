@@ -2,7 +2,9 @@
 
 namespace App\Notifications;
 
+use App\Enums\NotificationCategory;
 use App\Models\CareerInquiry;
+use App\Support\Notifications\NotificationPayload;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
@@ -31,20 +33,27 @@ class CareerApplicationDecided extends Notification
         $career = $this->inquiry->opportunity?->listingTitle() ?? 'the career';
         $selected = $this->decision === 'approved';
 
-        return [
-            'title' => $selected
+        return (new NotificationPayload(
+            category: NotificationCategory::Careers,
+            event: 'career.application_decided',
+            title: $selected
                 ? 'Career application approved'
                 : ($this->decision === 'rejected' ? 'Career application not approved' : 'Career application not selected'),
-            'message' => $selected
+            message: $selected
                 ? 'MCARE approved your application for '.$career.'. Upload your placement certificate in Career history.'
                 : ($this->decision === 'rejected'
                     ? 'Your application for '.$career.' was not approved.'
                     : 'The opening for '.$career.' was filled. Your application was not selected.'),
-            'url' => $selected ? route('trainee.achievements') : route('trainee.applications'),
-            'icon' => $selected ? 'circle-check' : 'briefcase',
-            'inquiry_id' => $this->inquiry->id,
-            'opportunity_id' => $this->inquiry->career_opportunity_id,
-        ];
+            url: $selected ? route('trainee.achievements') : route('trainee.applications'),
+            stage: 'alumni',
+            priority: 'high',
+            actionLabel: $selected ? 'Upload certificate' : 'View applications',
+            icon: $selected ? 'circle-check' : 'briefcase',
+            meta: [
+                'inquiry_id' => $this->inquiry->id,
+                'opportunity_id' => $this->inquiry->career_opportunity_id,
+            ],
+        ))->toArray();
     }
 
     public function toMail(object $notifiable): MailMessage

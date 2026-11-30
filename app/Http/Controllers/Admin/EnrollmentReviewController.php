@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Notifications\EnrollmentDocumentsReviseRequestedNotification;
 use App\Notifications\EnrollmentStatusUpdatedNotification;
 use App\Services\AccountDeletionService;
+use App\Services\Notifications\NotificationHub;
 use App\Services\RollingModuleReleaseService;
 use App\Services\StaffVisiblePhoto;
 use App\Services\TesdaRegistrationPdfService;
@@ -267,7 +268,8 @@ class EnrollmentReviewController extends Controller
 
         if ($previousStatus !== $validated['status'] && $enrollee) {
             try {
-                $enrollee->notifyNow(
+                app(NotificationHub::class)->send(
+                    $enrollee,
                     new EnrollmentStatusUpdatedNotification($enrollmentApplication->fresh()),
                 );
             } catch (Throwable $exception) {
@@ -523,19 +525,11 @@ class EnrollmentReviewController extends Controller
         $sent = false;
         if ($target) {
             try {
-                if ($enrollee) {
-                    $enrollee->notifyNow(new EnrollmentDocumentsReviseRequestedNotification(
-                        $enrollmentApplication->fresh(),
-                        $labels,
-                        trim((string) ($validated['remark'] ?? '')) ?: null,
-                    ));
-                } else {
-                    $target->notify(new EnrollmentDocumentsReviseRequestedNotification(
-                        $enrollmentApplication->fresh(),
-                        $labels,
-                        trim((string) ($validated['remark'] ?? '')) ?: null,
-                    ));
-                }
+                app(NotificationHub::class)->send($target, new EnrollmentDocumentsReviseRequestedNotification(
+                    $enrollmentApplication->fresh(),
+                    $labels,
+                    trim((string) ($validated['remark'] ?? '')) ?: null,
+                ));
                 $sent = true;
             } catch (Throwable $exception) {
                 // A mail outage must not undo the admin's revision request.

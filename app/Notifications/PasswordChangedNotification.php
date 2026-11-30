@@ -2,7 +2,9 @@
 
 namespace App\Notifications;
 
+use App\Enums\NotificationCategory;
 use App\Models\User;
+use App\Support\Notifications\NotificationPayload;
 use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
@@ -58,11 +60,16 @@ class PasswordChangedNotification extends Notification
      */
     public function toDatabase(object $notifiable): array
     {
-        return [
-            'title' => 'Password changed',
-            'message' => 'Your account password was successfully changed on '.$this->changedAt.' ('.$this->source.').',
-            'url' => route('account.settings'),
-            'icon' => 'lock',
-        ];
+        return (new NotificationPayload(
+            category: NotificationCategory::Operations,
+            event: 'security.password_changed',
+            title: 'Password changed',
+            message: 'Your account password was successfully changed on '.$this->changedAt.' ('.$this->source.').',
+            url: route('account.settings'),
+            stage: 'operations',
+            priority: 'high',
+            actionLabel: 'Account settings',
+            icon: 'lock',
+        ))->toArray();
     }
 }

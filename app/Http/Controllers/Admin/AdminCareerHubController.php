@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Notifications\CareerApplicationDecided;
 use App\Notifications\CareerAwarded;
 use App\Services\CareerGraduateNotifier;
+use App\Services\Notifications\NotificationHub;
 use App\Services\SemaphoreSmsService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -264,7 +265,7 @@ class AdminCareerHubController extends Controller
 
         if ($graduate) {
             try {
-                $graduate->notify(new CareerApplicationDecided($inquiry, $decision));
+                app(NotificationHub::class)->send($graduate, new CareerApplicationDecided($inquiry, $decision));
             } catch (\Throwable $exception) {
                 report($exception);
             }
@@ -352,7 +353,7 @@ class AdminCareerHubController extends Controller
         $awarded = $validated['certificate_status'] === CareerInquiry::CERT_APPROVED;
 
         if ($awarded && $careerInquiry->graduate) {
-            $careerInquiry->graduate->notify(new CareerAwarded($careerInquiry));
+            app(NotificationHub::class)->send($careerInquiry->graduate, new CareerAwarded($careerInquiry));
         }
 
         $message = $awarded

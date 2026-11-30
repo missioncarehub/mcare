@@ -2,7 +2,9 @@
 
 namespace App\Notifications;
 
+use App\Enums\NotificationCategory;
 use App\Models\HistoricalAlumniClaim;
+use App\Support\Notifications\NotificationPayload;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -32,16 +34,23 @@ class HistoricalAlumniClaimStatusUpdated extends Notification implements ShouldQ
     {
         $approved = $this->claim->status === HistoricalAlumniClaim::STATUS_APPROVED;
 
-        return [
-            'title' => $approved ? 'Historical alumni account verified' : 'Historical alumni claim updated',
-            'message' => $approved
+        return (new NotificationPayload(
+            category: NotificationCategory::Careers,
+            event: 'alumni.claim_updated',
+            title: $approved ? 'Historical alumni account verified' : 'Historical alumni claim updated',
+            message: $approved
                 ? 'MCARE verified your historical training record. Your Alumni Career Hub access is ready.'
                 : 'MCARE could not approve your historical alumni claim yet. Review the administrator note and contact the training center.',
-            'url' => $approved ? route('login') : route('alumni.claim.create'),
-            'icon' => $approved ? 'badge-check' : 'clipboard-check',
-            'historical_alumni_claim_id' => $this->claim->id,
-            'status' => $this->claim->status,
-        ];
+            url: $approved ? route('login') : route('alumni.claim.create'),
+            stage: 'alumni',
+            priority: 'high',
+            actionLabel: $approved ? 'Sign in' : 'Review claim',
+            icon: $approved ? 'badge-check' : 'clipboard-check',
+            meta: [
+                'historical_alumni_claim_id' => $this->claim->id,
+                'status' => $this->claim->status,
+            ],
+        ))->toArray();
     }
 
     public function toMail(object $notifiable): MailMessage

@@ -6,6 +6,7 @@ use App\Mail\PaymentReceiptMail;
 use App\Models\EnrollmentApplication;
 use App\Models\PaymentTransaction;
 use App\Notifications\PaymentVerifiedNotification;
+use App\Services\Notifications\NotificationHub;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Throwable;
@@ -72,7 +73,8 @@ class EnrollmentPaymentLifecycle
 
         if ($result['notify'] && $verifiedApplication->user) {
             try {
-                $verifiedApplication->user->notifyNow(
+                app(NotificationHub::class)->send(
+                    $verifiedApplication->user,
                     new PaymentVerifiedNotification($verifiedApplication),
                 );
             } catch (Throwable $exception) {

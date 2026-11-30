@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Mail\PasswordResetOtpMail;
 use App\Models\User;
 use App\Notifications\PasswordChangedNotification;
+use App\Services\Notifications\NotificationHub;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -142,7 +143,7 @@ class ForgotPasswordController extends Controller
         $request->session()->forget(['password_reset.email', self::SESSION_KEY, 'password_reset.verified']);
 
         try {
-            $user->notify(new PasswordChangedNotification(
+            app(NotificationHub::class)->send($user, new PasswordChangedNotification(
                 changedAt: now()->format('F j, Y \a\t g:i A T'),
                 ipAddress: $request->ip(),
                 source: 'Password Reset',

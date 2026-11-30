@@ -2,7 +2,9 @@
 
 namespace App\Notifications;
 
+use App\Enums\NotificationCategory;
 use App\Models\EnrollmentApplication;
+use App\Support\Notifications\NotificationPayload;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -31,15 +33,21 @@ class EnrollmentSubmittedNotification extends Notification implements ShouldQueu
     /** @return array<string, mixed> */
     public function toDatabase(object $notifiable): array
     {
-        return [
-            'title' => 'Enrollment registration saved',
-            'message' => 'Your '.($this->application->program ?: 'training program').' enrollment was saved. Continue to payment; Admin Review begins after the required payment is verified.',
-            'url' => route('payments.show'),
-            'icon' => 'clipboard-check',
-            'enrollment_application_id' => $this->application->id,
-            'enrollment_number' => $this->application->enrollment_number,
-            'status' => $this->application->status,
-        ];
+        return (new NotificationPayload(
+            category: NotificationCategory::Admissions,
+            event: 'enrollment.submitted',
+            title: 'Enrollment registration saved',
+            message: 'Your '.($this->application->program ?: 'training program').' enrollment was saved. Continue to payment; Admin Review begins after the required payment is verified.',
+            url: route('payments.show'),
+            stage: 'enrollment',
+            actionLabel: 'Continue payment',
+            icon: 'clipboard-check',
+            meta: [
+                'enrollment_application_id' => $this->application->id,
+                'enrollment_number' => $this->application->enrollment_number,
+                'status' => $this->application->status,
+            ],
+        ))->toArray();
     }
 
     public function toMail(object $notifiable): MailMessage

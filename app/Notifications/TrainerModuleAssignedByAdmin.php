@@ -2,7 +2,9 @@
 
 namespace App\Notifications;
 
+use App\Enums\NotificationCategory;
 use App\Models\TrainingModule;
+use App\Support\Notifications\NotificationPayload;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -33,13 +35,19 @@ class TrainerModuleAssignedByAdmin extends Notification implements ShouldQueue
     /** @return array<string, mixed> */
     public function toDatabase(object $notifiable): array
     {
-        return [
-            'title' => 'Module assigned: '.$this->module->title,
-            'message' => 'MCARE administration assigned this learning module to you for '.$this->batchLabel().'.',
-            'url' => route('trainer.modules.show', $this->module),
-            'icon' => 'book-open',
-            'module_id' => $this->module->id,
-        ];
+        return (new NotificationPayload(
+            category: NotificationCategory::Classroom,
+            event: 'lms.trainer_module_assigned',
+            title: 'Module assigned: '.$this->module->title,
+            message: 'MCARE administration assigned this learning module to you for '.$this->batchLabel().'.',
+            url: route('trainer.modules.show', $this->module),
+            stage: 'training',
+            actionLabel: 'Open module',
+            icon: 'book-open',
+            meta: [
+                'module_id' => $this->module->id,
+            ],
+        ))->toArray();
     }
 
     public function toMail(object $notifiable): MailMessage

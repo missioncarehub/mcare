@@ -8,6 +8,7 @@ use App\Models\AlumniProfile;
 use App\Models\EnrollmentApplication;
 use App\Models\HistoricalAlumniClaim;
 use App\Notifications\HistoricalAlumniClaimStatusUpdated;
+use App\Services\Notifications\NotificationHub;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -262,7 +263,7 @@ class HistoricalAlumniClaimController extends Controller
         ]);
 
         try {
-            $claim->user->notify(new HistoricalAlumniClaimStatusUpdated($claim));
+            app(NotificationHub::class)->send($claim->user, new HistoricalAlumniClaimStatusUpdated($claim));
         } catch (Throwable $exception) {
             report($exception);
         }

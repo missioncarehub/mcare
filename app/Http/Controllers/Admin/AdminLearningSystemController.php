@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Enums\NotificationCategory;
 use App\Http\Controllers\Controller;
 use App\Models\AdminActivityLog;
 use App\Models\AlumniProfile;
@@ -25,11 +26,13 @@ use App\Services\CompletionEligibilityService;
 use App\Services\AccountDeletionService;
 use App\Services\LearningPdfWatermark;
 use App\Services\ModuleSubmoduleService;
+use App\Services\Notifications\NotificationHub;
 use App\Services\RollingModuleReleaseService;
 use App\Services\TraineeClassworkSequence;
 use App\Services\TraineeRosterCsv;
 use App\Services\TrainingModuleDeletionService;
 use App\Support\CaregivingNcIiCatalog;
+use App\Support\Notifications\NotificationPayload;
 use App\Support\TrainingModuleFiles;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -247,6 +250,10 @@ class AdminLearningSystemController extends Controller
             'portal_role' => 'trainee',
             'career_hub_unlocked' => $validated['learning_status'] === EnrollmentApplication::LEARNING_GRADUATED,
         ]);
+
+        if ($validated['learning_status'] !== $previousStatus) {
+            $this->notifyLearningStatusTransition($enrollmentApplication->fresh('user'), $validated['learning_status']);
+        }
 
         $statusMessage = $heldAsPendingGraduate
             ? "{$enrollmentApplication->first_name} {$enrollmentApplication->last_name} is now Pending Graduate. Official graduation and alumni access stay locked until every required module is complete."
@@ -721,7 +728,9 @@ class AdminLearningSystemController extends Controller
         $sequence->syncAssigned($module->fresh());
 
         $module->loadMissing(['batch', 'trainer']);
-        $module->trainer?->notify(new TrainerModuleAssignedByAdmin($module));
+        if ($module->trainer) {
+            app(NotificationHub::class)->send($module->trainer, new TrainerModuleAssignedByAdmin($module));
+        }
 
         return $this->redirectToModulesIndex()
             ->with('saved', "Module {$module->title} was added.");
@@ -862,8 +871,8 @@ class AdminLearningSystemController extends Controller
         $sequence->syncAssigned($module->fresh());
 
         $module->loadMissing(['batch', 'trainer']);
-        if ((int) $module->trainer_id !== (int) $previousTrainerId) {
-            $module->trainer?->notify(new TrainerModuleAssignedByAdmin($module));
+        if ((int) $module->trainer_id !== (int) $previousTrainerId && $module->trainer) {
+            app(NotificationHub::class)->send($module->trainer, new TrainerModuleAssignedByAdmin($module));
         }
 
         return $this->redirectToModulesIndex()
@@ -1387,5 +1396,98 @@ class AdminLearningSystemController extends Controller
         }
 
         return $query;
+    }
+
+    private function notifyLearningStatusTransition(EnrollmentApplication $application, string $newStatus): void
+    {
+        $recipient = $application->user;
+        if (! $recipient) {
+            return;
+        }
+
+        $program = $application->program ?: 'your training program';
+
+        try {
+            if ($newStatus === EnrollmentApplication::LEARNING_GRADUATED) {
+                app(NotificationHub::class)->sendPayload(
+                    recipients: $recipient,
+                    payload: new NotificationPayload(
+                        category: NotificationCategory::Credentials,
+                        event: 'graduation.completed',
+                        title: 'Official Graduation & Career Hub unlocked',
+                        message: "Congratulations! You have officially graduated from {$program}. Your Alumni Career Hub access and official credential tracking are now active.",
+                        url: route('trainee.career-hub'),
+                        stage: 'graduation',
+                        priority: 'high',
+                        actionLabel: 'Open Career Hub',
+                        icon: 'graduation-cap',
+                        dedupeKey: 'learning-status:'.$application->id.':graduated',
+                        meta: [
+                            'enrollment_application_id' => $application->id,
+                            'learning_status' => $newStatus,
+                        ],
+                    ),
+                    sendMail: true,
+                    mailSubject: 'MCARE Graduation Confirmed — Career Hub Unlocked',
+                );
+
+                return;
+            }
+
+            if ($newStatus === EnrollmentApplication::LEARNING_PENDING_GRADUATE) {
+                app(NotificationHub::class)->sendPayload(
+                    recipients: $recipient,
+                    payload: new NotificationPayload(
+                        category: NotificationCategory::Credentials,
+                        event: 'graduation.pending',
+                        title: 'Marked as Pending Graduate',
+                        message: "Your {$program} record is now under Pending Graduate review. Complete any remaining competency requirements for final graduation clearance.",
+                        url: route('trainee.dashboard'),
+                        stage: 'graduation',
+                        priority: 'high',
+                        actionLabel: 'Open portal',
+                        icon: 'clock',
+                        dedupeKey: 'learning-status:'.$application->id.':pending_graduate',
+                        meta: [
+                            'enrollment_application_id' => $application->id,
+                            'learning_status' => $newStatus,
+                        ],
+                    ),
+                    sendMail: true,
+                    mailSubject: 'MCARE Update: Pending Graduate Review',
+                );
+
+                return;
+            }
+
+            if (in_array($newStatus, [EnrollmentApplication::LEARNING_PAUSED, EnrollmentApplication::LEARNING_WITHDRAWN], true)) {
+                $noteSuffix = filled($application->learning_status_notes)
+                    ? ' Note: '.$application->learning_status_notes
+                    : '';
+
+                app(NotificationHub::class)->sendPayload(
+                    recipients: $recipient,
+                    payload: new NotificationPayload(
+                        category: NotificationCategory::Credentials,
+                        event: 'learning.status_changed',
+                        title: 'Training status updated: '.$application->learningStatusLabel(),
+                        message: "Your {$program} learning status was updated to {$application->learningStatusLabel()}.{$noteSuffix}",
+                        url: route('trainee.dashboard'),
+                        stage: 'training',
+                        priority: 'high',
+                        actionLabel: 'View portal',
+                        icon: 'clipboard-check',
+                        dedupeKey: 'learning-status:'.$application->id.':'.$newStatus,
+                        meta: [
+                            'enrollment_application_id' => $application->id,
+                            'learning_status' => $newStatus,
+                        ],
+                    ),
+                    sendMail: false,
+                );
+            }
+        } catch (\Throwable $exception) {
+            report($exception);
+        }
     }
 }

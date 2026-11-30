@@ -2,7 +2,9 @@
 
 namespace App\Notifications;
 
+use App\Enums\NotificationCategory;
 use App\Models\EnrollmentApplication;
+use App\Support\Notifications\NotificationPayload;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -31,17 +33,24 @@ class PaymentVerifiedNotification extends Notification implements ShouldQueue
     /** @return array<string, mixed> */
     public function toDatabase(object $notifiable): array
     {
-        return [
-            'title' => 'Enrollment payment verified',
-            'message' => $this->application->status === EnrollmentApplication::STATUS_APPROVED
+        return (new NotificationPayload(
+            category: NotificationCategory::Admissions,
+            event: 'payment.verified',
+            title: 'Enrollment payment verified',
+            message: $this->application->status === EnrollmentApplication::STATUS_APPROVED
                 ? 'Your payment was verified successfully and your MCARE account is approved.'
                 : 'Your payment was verified successfully. Please wait while administration completes your account approval.',
-            'url' => route('landing'),
-            'icon' => 'badge-check',
-            'enrollment_application_id' => $this->application->id,
-            'payment_status' => $this->application->payment_status,
-            'status' => $this->application->status,
-        ];
+            url: route('landing'),
+            stage: 'enrollment',
+            priority: 'high',
+            actionLabel: 'View status',
+            icon: 'badge-check',
+            meta: [
+                'enrollment_application_id' => $this->application->id,
+                'payment_status' => $this->application->payment_status,
+                'status' => $this->application->status,
+            ],
+        ))->toArray();
     }
 
     public function toMail(object $notifiable): MailMessage

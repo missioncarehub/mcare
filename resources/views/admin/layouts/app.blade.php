@@ -191,7 +191,9 @@
                     <button type="submit" class="sr-only">Search</button>
                 </form>
 
-                <details class="relative shrink-0 justify-self-end" data-dashboard-account>
+                <div class="flex shrink-0 items-center gap-2 justify-self-end">
+                    <x-dashboard-notification-bell />
+                    <details class="relative shrink-0" data-dashboard-account>
                         <summary class="dashboard-account-summary">
                             <x-user-avatar :user="auth()->user()" :name="$adminName" class="dashboard-account-avatar h-9 w-9" />
                             <span class="hidden max-w-36 truncate sm:block">{{ $adminName }}</span>
@@ -200,7 +202,8 @@
                         <div class="absolute right-0 mt-2 w-56 rounded-xl border border-slate-200 bg-white p-2 shadow-lg">
                             <x-dashboard-account-actions :logout-route="route('logout')" role-label="Administrator" :show-admin-logs="true" :career-hub-route="route('admin.learning.alumni-jobs')" />
                         </div>
-                </details>
+                    </details>
+                </div>
             </div>
 
             <x-dashboard-mobile-navigation

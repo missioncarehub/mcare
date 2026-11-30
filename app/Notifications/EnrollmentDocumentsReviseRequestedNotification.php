@@ -2,7 +2,9 @@
 
 namespace App\Notifications;
 
+use App\Enums\NotificationCategory;
 use App\Models\EnrollmentApplication;
+use App\Support\Notifications\NotificationPayload;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -52,16 +54,26 @@ class EnrollmentDocumentsReviseRequestedNotification extends Notification implem
     /** @return array<string, mixed> */
     public function toDatabase(object $notifiable): array
     {
-        return [
-            'title' => 'Enrollment documents need revision',
-            'message' => 'MCARE administration asked you to revise '
+        return (new NotificationPayload(
+            category: NotificationCategory::Admissions,
+            event: 'enrollment.revision_requested',
+            title: 'Enrollment documents need revision',
+            message: 'MCARE administration asked you to revise '
                 .count($this->documentsNeedingRevision).' enrollment '
                 .Str::plural('document', count($this->documentsNeedingRevision))
                 .'. Open the document revision page to re-upload only the files marked for replacement.',
-            'url' => route('enrollment.documents.revise', $this->application),
-            'icon' => 'clipboard-list',
-            'enrollment_application_id' => $this->application->id,
-        ];
+            url: route('enrollment.documents.revise', $this->application),
+            stage: 'enrollment',
+            priority: 'high',
+            actionLabel: 'Revise documents',
+            icon: 'clipboard-list',
+            dedupeKey: 'enrollment-revision:'.$this->application->id,
+            meta: [
+                'enrollment_application_id' => $this->application->id,
+                'documents' => $this->documentsNeedingRevision,
+                'remark' => $this->remark,
+            ],
+        ))->toArray();
     }
 
     public function toMail(object $notifiable): MailMessage

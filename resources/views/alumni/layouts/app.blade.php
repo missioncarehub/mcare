@@ -56,8 +56,9 @@
                 <div class="flex min-w-0 items-center gap-3">
                     <div class="min-w-0"><p class="dashboard-header-kicker">Mission Care Training Center</p><h1 class="dashboard-header-title">{{ $title ?? 'MCARE Alumni' }}</h1></div>
                 </div>
-                <div class="flex items-center gap-2">
-                    <details class="relative shrink-0 justify-self-end" data-dashboard-account>
+                <div class="flex shrink-0 items-center gap-2 justify-self-end">
+                    <x-dashboard-notification-bell />
+                    <details class="relative shrink-0" data-dashboard-account>
                         <summary class="dashboard-account-summary">
                             <x-user-avatar :user="auth()->user()" :name="$alumniName" class="dashboard-account-avatar h-9 w-9" />
                             <span class="hidden text-left sm:block"><span class="block text-sm font-bold">{{ $alumniName }}</span><span class="block text-xs font-semibold text-slate-400">Alumni</span></span>

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AdminActivityLog;
 use App\Models\AdminContactMessage;
 use App\Notifications\AdminOperationsNotification;
+use App\Services\Notifications\NotificationHub;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -102,7 +103,7 @@ class AdminContactMessageController extends Controller
         }
 
         try {
-            $sender->notify(new AdminOperationsNotification(
+            app(NotificationHub::class)->send($sender, new AdminOperationsNotification(
                 title: $replyChanged ? 'Admin replied to your message' : 'Your message was updated',
                 message: $replyChanged
                     ? 'MCARE administration replied to "'.$contactMessage->subject.'".'

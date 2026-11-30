@@ -192,6 +192,33 @@
                             @endif
                         </div>
 
+                        @if (($applicantUpdates ?? collect())->isNotEmpty())
+                            <div>
+                                <p class="text-xs font-bold uppercase tracking-wider text-slate-500">Recent application updates</p>
+                                <ul role="list" class="mt-3 space-y-2">
+                                    @foreach ($applicantUpdates as $update)
+                                        <li class="flex items-start gap-3 rounded-xl border border-slate-100 bg-slate-50/70 px-3.5 py-3">
+                                            <span class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-purple-100 text-purple-700">
+                                                <x-dashboard-icon :name="$update['icon']" class="h-4 w-4" />
+                                            </span>
+                                            <div class="min-w-0 flex-1">
+                                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                                    <p class="text-sm font-bold text-slate-900">
+                                                        {{ $update['title'] }}
+                                                        @if ($update['occurrences'] > 1)
+                                                            <span class="ml-1.5 inline-flex items-center rounded-full bg-purple-100 px-2 py-0.5 text-[10px] font-extrabold text-purple-800">×{{ $update['occurrences'] }}</span>
+                                                        @endif
+                                                    </p>
+                                                    <span class="text-xs font-semibold text-slate-400">{{ $update['created_exact'] }}</span>
+                                                </div>
+                                                <p class="mt-1 text-xs leading-5 text-slate-600">{{ $update['message'] }}</p>
+                                            </div>
+                                        </li>
+                                    @endforeach
+                                </ul>
+                            </div>
+                        @endif
+
                         @if ($admission->isPending())
                             <p class="enrollment-notice enrollment-notice-amber">MCARE is still reviewing this application. Return here anytime with the same number.</p>
                         @elseif ($admission->isApproved())

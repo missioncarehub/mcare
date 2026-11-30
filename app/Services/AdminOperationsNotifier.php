@@ -2,9 +2,8 @@
 
 namespace App\Services;
 
-use App\Models\User;
-use App\Notifications\AdminOperationsNotification;
-use Illuminate\Support\Facades\Notification;
+use App\Enums\NotificationCategory;
+use App\Services\Notifications\NotificationHub;
 use Throwable;
 
 class AdminOperationsNotifier
@@ -17,24 +16,22 @@ class AdminOperationsNotifier
         string $icon = 'bell',
         string $event = 'operations.update',
         array $context = [],
+        ?NotificationCategory $category = null,
+        string $priority = 'normal',
+        ?string $dedupeKey = null,
     ): void {
         try {
-            $admins = User::query()
-                ->where('role', 'admin')
-                ->get();
-
-            if ($admins->isEmpty()) {
-                return;
-            }
-
-            Notification::send($admins, new AdminOperationsNotification(
+            app(NotificationHub::class)->notifyAdmins(
                 title: $title,
                 message: $message,
                 url: $url,
                 icon: $icon,
                 event: $event,
                 context: $context,
-            ));
+                category: $category,
+                priority: $priority,
+                dedupeKey: $dedupeKey,
+            );
         } catch (Throwable $exception) {
             // A notification-center failure must not undo an enrollment or
             // payment record that was already accepted by the application.

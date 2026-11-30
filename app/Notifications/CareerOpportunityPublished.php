@@ -2,7 +2,9 @@
 
 namespace App\Notifications;
 
+use App\Enums\NotificationCategory;
 use App\Models\CareerOpportunity;
+use App\Support\Notifications\NotificationPayload;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
@@ -27,13 +29,19 @@ class CareerOpportunityPublished extends Notification
     /** @return array<string, mixed> */
     public function toDatabase(object $notifiable): array
     {
-        return [
-            'title' => 'New career available',
-            'message' => $this->opportunity->listingTitle().' · Estimated start '.$this->opportunity->estimated_start_date?->format('M d, Y').'. Open the Career Hub for the approved care summary.',
-            'url' => route('alumni.dashboard'),
-            'icon' => 'briefcase',
-            'opportunity_id' => $this->opportunity->id,
-        ];
+        return (new NotificationPayload(
+            category: NotificationCategory::Careers,
+            event: 'career.opportunity_published',
+            title: 'New career available',
+            message: $this->opportunity->listingTitle().' · Estimated start '.$this->opportunity->estimated_start_date?->format('M d, Y').'. Open the Career Hub for the approved care summary.',
+            url: route('alumni.dashboard'),
+            stage: 'alumni',
+            actionLabel: 'Open Career Hub',
+            icon: 'briefcase',
+            meta: [
+                'opportunity_id' => $this->opportunity->id,
+            ],
+        ))->toArray();
     }
 
     public function toMail(object $notifiable): MailMessage

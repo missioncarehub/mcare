@@ -2,9 +2,11 @@
 
 namespace App\Notifications;
 
+use App\Enums\NotificationCategory;
 use App\Models\EnrollmentApplication;
 use App\Models\Quiz;
 use App\Models\User;
+use App\Support\Notifications\NotificationPayload;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -60,13 +62,20 @@ class LmsQuizPublished extends Notification implements ShouldQueue
     /** @return array<string, mixed> */
     public function toDatabase(object $notifiable): array
     {
-        return [
-            'title' => 'New assessment: '.$this->quiz->title,
-            'message' => 'A new quiz has been published for your classwork.',
-            'url' => route('trainee.quizzes.show', $this->quiz),
-            'icon' => 'list-check',
-            'quiz_id' => $this->quiz->id,
-        ];
+        return (new NotificationPayload(
+            category: NotificationCategory::Classroom,
+            event: 'lms.quiz_published',
+            title: 'New assessment: '.$this->quiz->title,
+            message: 'A new quiz has been published for your classwork.',
+            url: route('trainee.quizzes.show', $this->quiz),
+            stage: 'training',
+            priority: 'high',
+            actionLabel: 'Open quiz',
+            icon: 'list-check',
+            meta: [
+                'quiz_id' => $this->quiz->id,
+            ],
+        ))->toArray();
     }
 
     public function toMail(object $notifiable): MailMessage

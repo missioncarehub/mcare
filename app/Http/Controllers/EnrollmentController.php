@@ -9,6 +9,7 @@ use App\Models\PaymentAttempt;
 use App\Models\TrainingBatch;
 use App\Models\User;
 use App\Notifications\EnrollmentSubmittedNotification;
+use App\Services\Notifications\NotificationHub;
 use App\Services\ProfilePhotoStore;
 use App\Support\TraineeUserProfile;
 use Illuminate\Http\JsonResponse;
@@ -462,7 +463,7 @@ class EnrollmentController extends Controller
         $request->session()->put('enrollment.payment_application_id', $application->id);
 
         try {
-            $user->notifyNow(new EnrollmentSubmittedNotification($application));
+            app(NotificationHub::class)->send($user, new EnrollmentSubmittedNotification($application));
         } catch (Throwable $exception) {
             // SMTP delivery must not roll back a valid enrollment submission.
             report($exception);

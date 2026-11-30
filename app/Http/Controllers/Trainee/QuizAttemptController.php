@@ -2,11 +2,14 @@
 
 namespace App\Http\Controllers\Trainee;
 
+use App\Enums\NotificationCategory;
 use App\Http\Controllers\Controller;
 use App\Models\AdminActivityLog;
 use App\Models\EnrollmentApplication;
 use App\Models\QuizAttempt;
+use App\Services\Notifications\NotificationHub;
 use App\Services\QuizGradingService;
+use App\Support\Notifications\NotificationPayload;
 use App\Support\TrainingModuleFiles;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -187,7 +190,7 @@ class QuizAttemptController extends Controller
         QuizAttempt $attempt,
         bool $expired,
     ): void {
-        $attempt->loadMissing('quiz');
+        $attempt->loadMissing(['quiz.trainer', 'application']);
 
         AdminActivityLog::record(
             $request->user(),
@@ -202,5 +205,33 @@ class QuizAttemptController extends Controller
                 'expired' => $expired,
             ]
         );
+
+        if ($attempt->quiz?->trainer) {
+            $traineeName = trim(($attempt->application?->first_name ?? '').' '.($attempt->application?->last_name ?? ''))
+                ?: ($request->user()?->name ?? 'A trainee');
+            $submittedCount = $attempt->quiz->attempts()
+                ->where('status', QuizAttempt::STATUS_GRADED)
+                ->count();
+
+            app(NotificationHub::class)->sendPayload(
+                recipients: $attempt->quiz->trainer,
+                payload: new NotificationPayload(
+                    category: NotificationCategory::Classroom,
+                    event: 'lms.quiz_submitted',
+                    title: 'Quiz submission: '.$attempt->quiz->title,
+                    message: $traineeName.' submitted '.$attempt->quiz->title.' ('.$submittedCount.' graded '.str('submission')->plural($submittedCount).' recorded).',
+                    url: route('trainer.quizzes.results', $attempt->quiz),
+                    stage: 'training',
+                    actionLabel: 'Review submissions',
+                    icon: 'clipboard-check',
+                    dedupeKey: 'trainer-quiz-submissions:'.$attempt->quiz->id,
+                    meta: [
+                        'quiz_id' => $attempt->quiz->id,
+                        'quiz_attempt_id' => $attempt->id,
+                    ],
+                ),
+                sendMail: false,
+            );
+        }
     }
 }

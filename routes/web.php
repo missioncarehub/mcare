@@ -178,6 +178,8 @@ Route::middleware('throttle:global-web')->group(function () {
         ->middleware(['auth', 'private.response'])
         ->group(function () {
             Route::get('/', [NotificationController::class, 'index'])->name('index');
+            Route::get('/{notification}/open', [NotificationController::class, 'open'])
+                ->name('open');
             Route::patch('/{notification}/read', [NotificationController::class, 'markRead'])
                 ->middleware('throttle:sensitive-mutation')
                 ->name('read');

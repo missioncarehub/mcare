@@ -6,6 +6,7 @@ use App\Models\AdminActivityLog;
 use App\Models\ClassroomComment;
 use App\Notifications\ClassroomCommentPosted;
 use App\Services\ClassroomComments;
+use App\Services\Notifications\NotificationHub;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Notification;
@@ -88,7 +89,7 @@ class ClassroomCommentController extends Controller
 
         $recipients = $comments->notificationRecipients($request->user(), $comment, $commentable);
         if ($recipients->isNotEmpty()) {
-            Notification::send($recipients, new ClassroomCommentPosted($comment));
+            app(NotificationHub::class)->send($recipients, new ClassroomCommentPosted($comment));
         }
 
         return redirect()

@@ -2,6 +2,8 @@
 
 namespace App\Notifications;
 
+use App\Support\Notifications\NotificationNormalizer;
+use App\Support\Notifications\NotificationPayload;
 use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Notification;
 
@@ -17,6 +19,10 @@ class AdminOperationsNotification extends Notification
         public string $icon = 'bell',
         public string $event = 'operations.update',
         public array $context = [],
+        public ?string $category = null,
+        public string $priority = 'normal',
+        public ?string $dedupeKey = null,
+        public string $actionLabel = 'Open',
     ) {}
 
     /** @return list<string> */
@@ -30,13 +36,25 @@ class AdminOperationsNotification extends Notification
     /** @return array<string, mixed> */
     public function toDatabase(object $notifiable): array
     {
-        return [
-            'title' => $this->title,
-            'message' => $this->message,
-            'url' => $this->url,
-            'icon' => $this->icon,
+        $resolvedCategory = NotificationNormalizer::resolveCategory(self::class, [
+            'category' => $this->category,
             'event' => $this->event,
-            'context' => $this->context,
-        ];
+        ]);
+
+        return (new NotificationPayload(
+            category: $resolvedCategory,
+            event: $this->event,
+            title: $this->title,
+            message: $this->message,
+            url: $this->url,
+            stage: 'operations',
+            priority: $this->priority,
+            actionLabel: $this->actionLabel,
+            icon: $this->icon,
+            dedupeKey: $this->dedupeKey,
+            meta: [
+                'context' => $this->context,
+            ],
+        ))->toArray();
     }
 }

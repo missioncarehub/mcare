@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Contracts\OfficialDocumentRenderer;
+use App\Enums\NotificationCategory;
 use App\Models\AdminActivityLog;
 use App\Models\CertificateTemplate;
 use App\Models\DocumentTemplateVersion;
@@ -12,6 +13,8 @@ use App\Models\TraineeCompetencyRecord;
 use App\Models\User;
 use App\Services\DocumentStudio\DocumentStudioRenderer;
 use App\Services\DocumentStudio\DocumentStudioService;
+use App\Services\Notifications\NotificationHub;
+use App\Support\Notifications\NotificationPayload;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -239,7 +242,7 @@ class OfficialDocumentManager
                 throw new \RuntimeException('The generated PDF could not be stored.');
             }
 
-            return DB::transaction(function () use ($document, $path, $pdf): OfficialDocument {
+            $generated = DB::transaction(function () use ($document, $path, $pdf): OfficialDocument {
                 $locked = OfficialDocument::query()->lockForUpdate()->findOrFail($document->id);
                 $locked->update([
                     'status' => OfficialDocument::STATUS_GENERATED,
@@ -256,6 +259,10 @@ class OfficialDocumentManager
 
                 return $locked->fresh();
             });
+
+            $this->notifyGeneratedDocument($generated);
+
+            return $generated;
         } catch (ValidationException $exception) {
             throw $exception;
         } catch (Throwable $exception) {
@@ -332,7 +339,85 @@ class OfficialDocumentManager
             'document_number' => $released->document_number,
         ]);
 
+        $this->notifyReleasedCotc($released);
+
         return $released;
+    }
+
+    private function notifyGeneratedDocument(OfficialDocument $document): void
+    {
+        if ($document->type !== OfficialDocument::TYPE_TOR) {
+            return;
+        }
+
+        try {
+            $document->loadMissing('application.user');
+            $recipient = $document->application?->user;
+            if (! $recipient) {
+                return;
+            }
+
+            app(NotificationHub::class)->sendPayload(
+                recipients: $recipient,
+                payload: new NotificationPayload(
+                    category: NotificationCategory::Credentials,
+                    event: 'credential.tor_generated',
+                    title: 'Official Transcript of Records (TOR) recorded',
+                    message: 'Your official Transcript of Records ('.$document->document_number.') has been generated and added to your academic file.',
+                    url: route('trainee.documents'),
+                    stage: 'graduation',
+                    actionLabel: 'View documents',
+                    icon: 'file-text',
+                    dedupeKey: 'tor-ready:'.$document->enrollment_application_id,
+                    meta: [
+                        'official_document_id' => $document->id,
+                        'document_number' => $document->document_number,
+                        'version' => $document->version,
+                    ],
+                ),
+                sendMail: false,
+            );
+        } catch (Throwable $exception) {
+            report($exception);
+        }
+    }
+
+    private function notifyReleasedCotc(OfficialDocument $released): void
+    {
+        try {
+            $released->loadMissing('application.user');
+            $recipient = $released->application?->user;
+            if (! $recipient) {
+                return;
+            }
+
+            $isReissue = (int) $released->version > 1;
+
+            app(NotificationHub::class)->sendPayload(
+                recipients: $recipient,
+                payload: new NotificationPayload(
+                    category: NotificationCategory::Credentials,
+                    event: $isReissue ? 'credential.cotc_reissued' : 'credential.cotc_released',
+                    title: $isReissue ? 'Updated Official Certificate (COTC) released' : 'Official Certificate (COTC) released',
+                    message: 'Your Certificate of Training Completion ('.$released->document_number.') has been officially released by MCARE and is ready for download.',
+                    url: route('trainee.documents'),
+                    stage: 'graduation',
+                    priority: 'high',
+                    actionLabel: 'Download certificate',
+                    icon: 'award',
+                    dedupeKey: 'cotc-released:'.$released->enrollment_application_id.':v'.$released->version,
+                    meta: [
+                        'official_document_id' => $released->id,
+                        'document_number' => $released->document_number,
+                        'version' => $released->version,
+                    ],
+                ),
+                sendMail: true,
+                mailSubject: 'MCARE Official Certificate (COTC) Ready for Download',
+            );
+        } catch (Throwable $exception) {
+            report($exception);
+        }
     }
 
     private function createVersion(

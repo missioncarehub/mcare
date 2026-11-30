@@ -2,7 +2,9 @@
 
 namespace App\Notifications;
 
+use App\Enums\NotificationCategory;
 use App\Models\AdminAnnouncement;
+use App\Support\Notifications\NotificationPayload;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
@@ -33,15 +35,22 @@ class AdminAnnouncementNotification extends Notification
             ? route('trainee.career-hub')
             : route('trainee.stream');
 
-        return [
-            'title' => $this->announcement->title,
-            'message' => str($this->announcement->message)->limit(160)->toString(),
-            'kind' => $this->announcement->kind,
-            'due_date' => $this->announcement->due_date?->format('M d, Y'),
-            'url' => $isPayment ? route('trainee.payments') : $streamUrl,
-            'icon' => $isPayment ? 'credit-card' : 'bell',
-            'announcement_id' => $this->announcement->id,
-        ];
+        return (new NotificationPayload(
+            category: $isPayment ? NotificationCategory::Admissions : NotificationCategory::Classroom,
+            event: 'admin.announcement_published',
+            title: $this->announcement->title,
+            message: str($this->announcement->message)->limit(160)->toString(),
+            url: $isPayment ? route('trainee.payments') : $streamUrl,
+            stage: 'training',
+            priority: $isPayment ? 'high' : 'normal',
+            actionLabel: $isPayment ? 'View payments' : 'Open stream',
+            icon: $isPayment ? 'credit-card' : 'bell',
+            meta: [
+                'kind' => $this->announcement->kind,
+                'due_date' => $this->announcement->due_date?->format('M d, Y'),
+                'announcement_id' => $this->announcement->id,
+            ],
+        ))->toArray();
     }
 
     public function toMail(object $notifiable): MailMessage

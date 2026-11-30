@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Notifications\LmsQuizPublished;
 use App\Services\ClassroomComments;
 use App\Services\ModuleAssessmentService;
+use App\Services\Notifications\NotificationHub;
 use App\Services\QuizQuestionImporter;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
@@ -758,7 +759,7 @@ class QuizController extends Controller
             ->get();
 
         if ($trainees->isNotEmpty()) {
-            Notification::send($trainees, new LmsQuizPublished($quiz));
+            app(NotificationHub::class)->send($trainees, new LmsQuizPublished($quiz));
         }
     }
 

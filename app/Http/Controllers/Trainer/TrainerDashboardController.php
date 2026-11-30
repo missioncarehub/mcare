@@ -18,6 +18,7 @@ use App\Services\ClassroomComments;
 use App\Services\LearningPdfWatermark;
 use App\Services\ModuleAssessmentService;
 use App\Services\ModuleSubmoduleService;
+use App\Services\Notifications\NotificationHub;
 use App\Services\TrainingCalendarService;
 use App\Support\TrainingModuleFiles;
 use Illuminate\Http\RedirectResponse;
@@ -268,7 +269,7 @@ class TrainerDashboardController extends Controller
             ->get();
 
         if ($trainees->isNotEmpty()) {
-            Notification::send($trainees, new LmsModulePublished($module));
+            app(NotificationHub::class)->send($trainees, new LmsModulePublished($module));
         }
 
         return redirect()

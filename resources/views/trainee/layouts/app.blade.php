@@ -145,16 +145,19 @@
                         </h1>
                     </div>
                 </div>
-                <details class="relative shrink-0 justify-self-end" data-dashboard-account>
-                    <summary class="dashboard-account-summary">
-                        <x-user-avatar :user="auth()->user()" :name="$traineeName" class="dashboard-account-avatar h-9 w-9" />
-                        <span class="hidden max-w-36 truncate sm:block">{{ $traineeName }}</span>
-                        <x-dashboard-icon name="chevron-down" class="dashboard-chevron text-xs text-slate-400 transition" />
-                    </summary>
-                    <div class="absolute right-0 mt-2 w-56 rounded-xl border border-slate-200 bg-white p-2 shadow-lg">
-                        <x-dashboard-account-actions :logout-route="route('logout')" role-label="Trainee" />
-                    </div>
-                </details>
+                <div class="flex shrink-0 items-center gap-2 justify-self-end">
+                    <x-dashboard-notification-bell />
+                    <details class="relative shrink-0" data-dashboard-account>
+                        <summary class="dashboard-account-summary">
+                            <x-user-avatar :user="auth()->user()" :name="$traineeName" class="dashboard-account-avatar h-9 w-9" />
+                            <span class="hidden max-w-36 truncate sm:block">{{ $traineeName }}</span>
+                            <x-dashboard-icon name="chevron-down" class="dashboard-chevron text-xs text-slate-400 transition" />
+                        </summary>
+                        <div class="absolute right-0 mt-2 w-56 rounded-xl border border-slate-200 bg-white p-2 shadow-lg">
+                            <x-dashboard-account-actions :logout-route="route('logout')" role-label="Trainee" />
+                        </div>
+                    </details>
+                </div>
             </div>
             <x-dashboard-mobile-navigation
                 :primary-items="$traineeMobilePrimary"

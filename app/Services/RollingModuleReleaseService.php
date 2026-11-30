@@ -7,6 +7,7 @@ use App\Models\ModuleProgress;
 use App\Models\TrainingModule;
 use App\Models\User;
 use App\Notifications\LmsModulePublished;
+use App\Services\Notifications\NotificationHub;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
@@ -333,7 +334,7 @@ class RollingModuleReleaseService
             ->get();
 
         if ($trainees->isNotEmpty()) {
-            Notification::send($trainees, new LmsModulePublished($module));
+            app(NotificationHub::class)->send($trainees, new LmsModulePublished($module));
         }
     }
 }

@@ -7,6 +7,7 @@ use App\Models\AdminContactMessage;
 use App\Models\PublicSiteSetting;
 use App\Notifications\PasswordChangedNotification;
 use App\Services\AdminOperationsNotifier;
+use App\Services\Notifications\NotificationHub;
 use App\Services\ProfilePhotoStore;
 use App\Support\AccountPortal;
 use Illuminate\Http\RedirectResponse;
@@ -131,7 +132,7 @@ class AccountSettingsController extends Controller
         ]);
 
         try {
-            $user->notify(new PasswordChangedNotification(
+            app(NotificationHub::class)->send($user, new PasswordChangedNotification(
                 changedAt: now()->format('F j, Y \a\t g:i A T'),
                 ipAddress: $request->ip(),
                 source: 'Account Settings',

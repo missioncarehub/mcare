@@ -7,9 +7,9 @@ use App\Models\CareerOpportunity;
 use App\Models\EnrollmentApplication;
 use App\Models\User;
 use App\Notifications\CareerOpportunityPublished;
+use App\Services\Notifications\NotificationHub;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Notification;
 
 class CareerGraduateNotifier
 {
@@ -22,7 +22,7 @@ class CareerGraduateNotifier
         $alumni = $this->graduates()->get();
 
         if ($alumni->isNotEmpty()) {
-            Notification::send($alumni, new CareerOpportunityPublished($opportunity));
+            app(NotificationHub::class)->send($alumni, new CareerOpportunityPublished($opportunity));
         }
     }
 

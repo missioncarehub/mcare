@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\NotificationCategory;
 use App\Mail\AdmissionApplicationReceivedMail;
 use App\Models\AdminActivityLog;
 use App\Models\AdmissionApplication;
@@ -10,8 +11,10 @@ use App\Models\TrainingProgram;
 use App\Notifications\ApplicantDocumentOtpNotification;
 use App\Notifications\ReplacementDocumentSubmittedNotification;
 use App\Services\AdminOperationsNotifier;
+use App\Services\Notifications\NotificationHub;
 use App\Services\ProfilePhotoStore;
 use App\Services\SemaphoreSmsService;
+use App\Support\Notifications\NotificationNormalizer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -172,11 +175,25 @@ class AdmissionApplicationController extends Controller
             ? ((int) $request->session()->get('doc_upload_auth_'.$admission->id, 0) >= now()->timestamp)
             : false;
 
+        $applicantUpdates = collect();
+        $applicantAccount = $admission?->enrollment?->user;
+        if ($admission && $applicantAccount) {
+            $applicantUpdates = NotificationNormalizer::applyCategoryScope(
+                $applicantAccount->notifications(),
+                NotificationCategory::Admissions,
+            )
+                ->latest()
+                ->limit(8)
+                ->get()
+                ->map(fn ($notification): array => NotificationNormalizer::present($notification, $request->user()));
+        }
+
         return view('applications.status', [
             'admission' => $admission,
             'lookedUp' => $lookedUp,
             'submittedNumber' => $rawNumber,
             'isDocumentUploadAuthorized' => $isDocumentUploadAuthorized,
+            'applicantUpdates' => $applicantUpdates,
         ]);
     }
 
@@ -438,16 +455,17 @@ class AdmissionApplicationController extends Controller
             'Replacement document uploaded',
             trim($enrollment->first_name.' '.$enrollment->last_name).' uploaded a replacement '.$definition['label'].'.',
             route('admin.enrollments.document-review', $enrollment),
-            'file',
+            'file-check',
             'enrollment.document.replaced',
             ['enrollment_application_id' => $enrollment->id, 'document' => $key],
+            dedupeKey: 'admin-replacement:'.$enrollment->id,
         );
 
         // Notify the applicant that their replacement document was received
         try {
             $applicantTarget = $enrollment->user ?? (filled($enrollment->email) ? Notification::route('mail', $enrollment->email) : null);
             if ($applicantTarget) {
-                $applicantTarget->notify(new ReplacementDocumentSubmittedNotification(
+                app(NotificationHub::class)->send($applicantTarget, new ReplacementDocumentSubmittedNotification(
                     $enrollment->fresh(),
                     $definition['label'],
                     $admission->application_number,

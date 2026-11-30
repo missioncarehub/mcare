@@ -2,8 +2,10 @@
 
 namespace App\Notifications;
 
+use App\Enums\NotificationCategory;
 use App\Models\EnrollmentApplication;
 use App\Support\AccountPortal;
+use App\Support\Notifications\NotificationPayload;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -39,22 +41,29 @@ class EnrollmentStatusUpdatedNotification extends Notification implements Should
         $denied = $this->application->status === EnrollmentApplication::STATUS_DENIED;
         $needsVerification = ! $notifiable->hasVerifiedEmail();
 
-        return [
-            'title' => $approved
+        return (new NotificationPayload(
+            category: NotificationCategory::Admissions,
+            event: 'enrollment.status_updated',
+            title: $approved
                 ? 'MCARE account approved'
                 : ($denied ? 'Enrollment application not approved' : 'Enrollment status updated'),
-            'message' => $approved
+            message: $approved
                 ? ($needsVerification
                     ? 'Your account was verified and approved. Use the email verification link first, then log in to the MCARE trainee portal.'
                     : 'Your account was verified and approved. You can now log in to the MCARE trainee portal.')
                 : ($denied
                     ? 'Your '.($this->application->program ?: 'training program').' enrollment application was not approved. Review the administrator note for the reason and next steps.'
                     : 'Your '.($this->application->program ?: 'training program').' application is now '.$this->application->statusLabel().'.'),
-            'url' => AccountPortal::urlFor($notifiable),
-            'icon' => $this->application->status === EnrollmentApplication::STATUS_APPROVED ? 'badge-check' : 'clipboard-check',
-            'enrollment_application_id' => $this->application->id,
-            'status' => $this->application->status,
-        ];
+            url: AccountPortal::urlFor($notifiable),
+            stage: 'enrollment',
+            priority: 'high',
+            actionLabel: $approved ? 'Open portal' : 'View details',
+            icon: $approved ? 'badge-check' : 'clipboard-check',
+            meta: [
+                'enrollment_application_id' => $this->application->id,
+                'status' => $this->application->status,
+            ],
+        ))->toArray();
     }
 
     public function toMail(object $notifiable): MailMessage
