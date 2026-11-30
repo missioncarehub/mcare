@@ -3,19 +3,24 @@
 namespace Tests\Feature;
 
 use App\Models\DocumentTemplate;
+use App\Models\EnrollmentApplication;
+use App\Models\OfficialDocument;
 use App\Models\TrainingProgram;
 use App\Models\User;
 use App\Services\DocumentStudio\DocumentStudioRenderer;
 use App\Services\DocumentStudio\DocumentStudioService;
 use App\Services\DocumentStudio\OfficialBlueprintBuilder;
 use App\Services\DocumentStudio\PlaceholderRegistry;
+use App\Services\OfficialDocumentManager;
+use App\Support\RolePermissionMatrix;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
+use Tests\Concerns\CreatesLmsTestData;
 use Tests\TestCase;
 
 class OfficialDocumentBlueprintReplicationTest extends TestCase
 {
-    use RefreshDatabase;
+    use CreatesLmsTestData, RefreshDatabase;
 
     public function test_caregiving_nc_ii_cotc_and_tor_blueprints_are_ready_and_render_valid_pdfs(): void
     {
@@ -99,5 +104,120 @@ class OfficialDocumentBlueprintReplicationTest extends TestCase
         $updated = $tor->fresh(['activeVersion']);
         $this->assertSame(OfficialBlueprintBuilder::TOR_PRESET, $updated->draft_state['blueprint_preset'] ?? null);
         $this->assertSame(OfficialBlueprintBuilder::TOR_PRESET, $updated->activeVersion?->editor_state['blueprint_preset'] ?? null);
+    }
+
+    public function test_legacy_enrollment_without_training_program_id_resolves_to_program_specific_cotc_and_tor_templates(): void
+    {
+        Storage::fake('local');
+
+        $studio = app(DocumentStudioService::class);
+        $studio->ensureDefaultTemplates();
+
+        $nc2 = TrainingProgram::query()->where('code', 'CAREGIVING-NC-II')->firstOrFail();
+        $batch = $this->lmsBatch(['training_program_id' => null]);
+        ['application' => $enrollment] = $this->lmsTrainee($batch, [
+            'training_program_id' => null,
+            'program' => 'Caregiving NC II',
+            'learning_status' => EnrollmentApplication::LEARNING_GRADUATED,
+        ]);
+
+        $manager = app(OfficialDocumentManager::class);
+        $this->assertSame($nc2->id, $manager->resolveProgramIdForApplication($enrollment));
+
+        $cotcVersion = $manager->resolveActiveTemplateVersionFor($enrollment, OfficialDocument::TYPE_COTC);
+        $torVersion = $manager->resolveActiveTemplateVersionFor($enrollment, OfficialDocument::TYPE_TOR);
+
+        $this->assertSame($nc2->id, $cotcVersion?->template?->training_program_id);
+        $this->assertSame($nc2->id, $torVersion?->template?->training_program_id);
+    }
+
+    public function test_unreleased_document_with_older_template_shows_update_action_and_refreshes_to_active_version(): void
+    {
+        Storage::fake('local');
+        RolePermissionMatrix::ensureConfigured();
+
+        $admin = $this->lmsUser('admin');
+        RolePermissionMatrix::syncUser($admin);
+
+        $studio = app(DocumentStudioService::class);
+        $studio->ensureDefaultTemplates();
+
+        $nc2 = TrainingProgram::query()->where('code', 'CAREGIVING-NC-II')->firstOrFail();
+        $cotcTemplate = DocumentTemplate::query()
+            ->where('document_kind', DocumentTemplate::KIND_COTC)
+            ->where('training_program_id', $nc2->id)
+            ->firstOrFail();
+        $v1 = $cotcTemplate->activeVersion;
+
+        $batch = $this->lmsBatch(['training_program_id' => $nc2->id]);
+        ['application' => $enrollment] = $this->lmsTrainee($batch, [
+            'training_program_id' => $nc2->id,
+            'program' => 'Caregiving NC II',
+            'learning_status' => EnrollmentApplication::LEARNING_GRADUATED,
+        ]);
+
+        $document = app(OfficialDocumentManager::class)->queue($enrollment, OfficialDocument::TYPE_COTC, $admin);
+        $this->assertSame($v1->id, $document->document_template_version_id);
+        $this->assertSame(OfficialDocument::STATUS_GENERATED, $document->status);
+
+        // Publish a newer active version on Caregiving NC II COTC
+        $v2 = $studio->publishVersion($cotcTemplate->fresh(), 'Updated layout v2', true, $admin);
+        $this->assertNotSame($v1->id, $v2->id);
+
+        // Training Records page shows active issuance templates + Older design + Update button
+        $this->actingAs($admin)
+            ->get(route('admin.learning.certificates', ['tab' => 'graduates']))
+            ->assertOk()
+            ->assertSee('Active issuance templates')
+            ->assertSee('MCARE Original')
+            ->assertSee('Older design')
+            ->assertSee('Update to latest design');
+
+        // Clicking "Update to latest design" refreshes unreleased PDF in place to v2
+        $this->actingAs($admin)
+            ->post(route('admin.learning.documents.refresh-template', $document))
+            ->assertRedirect()
+            ->assertSessionHas('saved');
+
+        $refreshed = $document->fresh();
+        $this->assertSame($v2->id, $refreshed->document_template_version_id);
+        $this->assertSame(OfficialDocument::STATUS_GENERATED, $refreshed->status);
+        $this->assertTrue(Storage::disk($refreshed->storage_disk)->exists($refreshed->file_path));
+        $this->assertStringStartsWith('%PDF-', Storage::disk($refreshed->storage_disk)->get($refreshed->file_path));
+    }
+
+    public function test_refresh_template_rejects_already_released_documents(): void
+    {
+        Storage::fake('local');
+        RolePermissionMatrix::ensureConfigured();
+
+        $admin = $this->lmsUser('admin');
+        RolePermissionMatrix::syncUser($admin);
+
+        $studio = app(DocumentStudioService::class);
+        $studio->ensureDefaultTemplates();
+
+        $nc2 = TrainingProgram::query()->where('code', 'CAREGIVING-NC-II')->firstOrFail();
+        $cotcTemplate = DocumentTemplate::query()
+            ->where('document_kind', DocumentTemplate::KIND_COTC)
+            ->where('training_program_id', $nc2->id)
+            ->firstOrFail();
+
+        $batch = $this->lmsBatch(['training_program_id' => $nc2->id]);
+        ['application' => $enrollment] = $this->lmsTrainee($batch, [
+            'training_program_id' => $nc2->id,
+            'program' => 'Caregiving NC II',
+            'learning_status' => EnrollmentApplication::LEARNING_GRADUATED,
+        ]);
+
+        $manager = app(OfficialDocumentManager::class);
+        $document = $manager->queue($enrollment, OfficialDocument::TYPE_COTC, $admin);
+        $manager->releaseCotc($document, $admin);
+
+        $studio->publishVersion($cotcTemplate->fresh(), 'Updated layout v2', true, $admin);
+
+        $this->actingAs($admin)
+            ->post(route('admin.learning.documents.refresh-template', $document))
+            ->assertSessionHasErrors('document');
     }
 }

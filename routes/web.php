@@ -686,6 +686,9 @@ Route::middleware('throttle:global-web')->group(function () {
                 Route::patch('/learning/official-documents/{officialDocument}/release', [CertificationController::class, 'release'])
                     ->middleware(['permission:official-documents.manage', 'throttle:sensitive-mutation'])
                     ->name('learning.documents.release');
+                Route::post('/learning/official-documents/{officialDocument}/refresh-template', [CertificationController::class, 'refreshTemplate'])
+                    ->middleware(['permission:official-documents.manage', 'throttle:sensitive-mutation'])
+                    ->name('learning.documents.refresh-template');
                 Route::get('/learning/official-documents/{officialDocument}/preview', [CertificationController::class, 'preview'])
                     ->middleware(['permission:official-documents.manage', 'throttle:document-downloads'])
                     ->name('learning.documents.preview');

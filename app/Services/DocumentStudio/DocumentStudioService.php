@@ -386,7 +386,8 @@ class DocumentStudioService
         $blueprintBuilder = app(OfficialBlueprintBuilder::class);
 
         // 1. COTC Default Template
-        if (! DocumentTemplate::where('slug', 'default-cotc')->exists()) {
+        $existingDefaultCotc = DocumentTemplate::where('slug', 'default-cotc')->first();
+        if (! $existingDefaultCotc) {
             $cotc = DocumentTemplate::create([
                 'name' => 'Official Certificate of Training Completion (Default)',
                 'slug' => 'default-cotc',
@@ -407,10 +408,17 @@ class DocumentStudioService
 
             $cotc->update(['draft_state' => $blueprintBuilder->buildCotcState($cotc)]);
             $this->publishVersion($cotc->fresh(), 'Initial system release', true);
+        } elseif ($this->shouldUpgradeBaselineTemplate($existingDefaultCotc, 'default-cotc')) {
+            $this->upgradeBaselineTemplate(
+                $existingDefaultCotc,
+                $blueprintBuilder->buildCotcState($existingDefaultCotc),
+                'Official MCARE original COTC layout',
+            );
         }
 
         // 2. TOR Default Template
-        if (! DocumentTemplate::where('slug', 'default-tor')->exists()) {
+        $existingDefaultTor = DocumentTemplate::where('slug', 'default-tor')->first();
+        if (! $existingDefaultTor) {
             $tor = DocumentTemplate::create([
                 'name' => 'Official Transcript of Records (Default)',
                 'slug' => 'default-tor',
@@ -431,6 +439,12 @@ class DocumentStudioService
 
             $tor->update(['draft_state' => $blueprintBuilder->buildTorState($tor)]);
             $this->publishVersion($tor->fresh(), 'Initial system release', true);
+        } elseif ($this->shouldUpgradeBaselineTemplate($existingDefaultTor, 'default-tor')) {
+            $this->upgradeBaselineTemplate(
+                $existingDefaultTor,
+                $blueprintBuilder->buildTorState($existingDefaultTor),
+                'Official MCARE original TOR layout',
+            );
         }
 
         // 3. SOA Default Template

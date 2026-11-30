@@ -17,11 +17,26 @@
         }
     }
     $textAction = 'training-record-text-action';
+    $activeVersion = $activeVersion ?? null;
+    $isFallbackRendered = $document && (bool) data_get($document->metadata, 'rendered_via_fallback', false);
+    $isOutdatedDesign = $document
+        && $activeVersion
+        && in_array($document->status, ['generated', 'released', 'downloaded'], true)
+        && ((int) $document->document_template_version_id !== (int) $activeVersion->id || $isFallbackRendered);
 @endphp
 
 <div class="training-record-actions">
     @if($document)
-        <span class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{{ str($document->status)->headline() }}</span>
+        <div class="flex flex-wrap items-center gap-1.5">
+            <span class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{{ str($document->status)->headline() }}</span>
+            @if($isFallbackRendered)
+                <span class="inline-flex items-center rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800" title="Rendered using fallback FPDF layout">Fallback PDF</span>
+            @elseif($isOutdatedDesign)
+                <span class="inline-flex items-center rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800" title="Active template is v{{ $activeVersion->version_number }}">Older design</span>
+            @elseif($activeVersion && (int) $document->document_template_version_id === (int) $activeVersion->id)
+                <span class="inline-flex items-center rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700" title="Generated with the active Document Studio version">Design v{{ $activeVersion->version_number }}</span>
+            @endif
+        </div>
     @endif
 
     @if($isTor && ! $canIssueTor)
@@ -42,6 +57,12 @@
         </form>
     @elseif($isCotc && $document->status === 'generated')
         <a class="{{ $textAction }}" href="{{ route('admin.learning.documents.preview', $document) }}">Review PDF</a>
+        @if($isOutdatedDesign)
+            <form method="POST" action="{{ route('admin.learning.documents.refresh-template', $document) }}">
+                @csrf
+                <button class="{{ $textAction }} text-amber-800">Update to latest design</button>
+            </form>
+        @endif
         <form method="POST" action="{{ route('admin.learning.documents.release', $document) }}">
             @csrf
             @method('PATCH')
@@ -50,11 +71,23 @@
     @elseif($isCotc && in_array($document->status, ['released', 'downloaded']))
         <a class="{{ $textAction }}" href="{{ route('admin.learning.documents.download', $document) }}">Admin copy</a>
         <button type="button" data-dashboard-dialog-open="reissue-{{ $type }}-{{ $record->id }}" class="{{ $textAction }}">Reissue</button>
+        @if($isOutdatedDesign && $activeVersion)
+            <span class="text-[11px] text-amber-700">Reissue to apply v{{ $activeVersion->version_number }}</span>
+        @endif
     @elseif($isTor && in_array($document->status, ['generated', 'released', 'downloaded']))
         @if($canIssueTor)
             <a class="{{ $textAction }}" href="{{ route('admin.learning.documents.preview', $document) }}">Preview</a>
             <a class="{{ $textAction }}" href="{{ route('admin.learning.documents.download', $document) }}">Download</a>
+            @if($document->status === 'generated' && $isOutdatedDesign)
+                <form method="POST" action="{{ route('admin.learning.documents.refresh-template', $document) }}">
+                    @csrf
+                    <button class="{{ $textAction }} text-amber-800">Update to latest design</button>
+                </form>
+            @endif
             <button type="button" data-dashboard-dialog-open="reissue-{{ $type }}-{{ $record->id }}" class="{{ $textAction }}">Reissue</button>
+            @if($document->status !== 'generated' && $isOutdatedDesign && $activeVersion)
+                <span class="text-[11px] text-amber-700">Reissue to apply v{{ $activeVersion->version_number }}</span>
+            @endif
         @else
             <button type="button" class="{{ $textAction }}" disabled>Preview</button>
             <button type="button" class="{{ $textAction }}" disabled>Download</button>

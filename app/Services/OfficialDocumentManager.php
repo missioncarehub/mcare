@@ -10,6 +10,7 @@ use App\Models\DocumentTemplateVersion;
 use App\Models\EnrollmentApplication;
 use App\Models\OfficialDocument;
 use App\Models\TraineeCompetencyRecord;
+use App\Models\TrainingProgram;
 use App\Models\User;
 use App\Services\DocumentStudio\DocumentStudioRenderer;
 use App\Services\DocumentStudio\DocumentStudioService;
@@ -66,6 +67,13 @@ class OfficialDocumentManager
 
         if ($document->status === OfficialDocument::STATUS_QUEUED) {
             $document = $this->generateNow($document);
+        } elseif ($document->status === OfficialDocument::STATUS_GENERATED) {
+            $activeVersion = $this->resolveActiveTemplateVersionFor($application, $type);
+            if ($activeVersion && (int) $document->document_template_version_id !== (int) $activeVersion->id) {
+                $document = $this->refreshUnreleasedWithActiveTemplate($document, $admin);
+            } elseif ($document->type === OfficialDocument::TYPE_COTC) {
+                $document = $this->refreshClippedCotcPdf($document);
+            }
         } elseif ($document->type === OfficialDocument::TYPE_COTC) {
             $document = $this->refreshClippedCotcPdf($document);
         }
@@ -151,6 +159,71 @@ class OfficialDocumentManager
         return $document;
     }
 
+    public function refreshUnreleasedWithActiveTemplate(OfficialDocument $document, User $admin): OfficialDocument
+    {
+        if ($document->status !== OfficialDocument::STATUS_GENERATED) {
+            throw ValidationException::withMessages([
+                'document' => 'Only unreleased generated documents can be refreshed in place. Use Reissue for released or downloaded documents.',
+            ]);
+        }
+
+        $document->loadMissing(['application.batch', 'application.trainingProgram']);
+        $application = $document->application;
+        if (! $application) {
+            throw ValidationException::withMessages(['document' => 'Associated enrollment record was not found.']);
+        }
+
+        $activeVersion = $this->resolveActiveTemplateVersionFor($application, $document->type);
+        if (! $activeVersion) {
+            throw ValidationException::withMessages(['template' => 'No active published Document Studio template was found for this program.']);
+        }
+
+        $previousVersionId = $document->document_template_version_id;
+        $document->update([
+            'document_template_version_id' => $activeVersion->id,
+            'status' => OfficialDocument::STATUS_QUEUED,
+            'generation_error' => null,
+        ]);
+
+        $refreshed = $this->generateNow($document->fresh());
+
+        AdminActivityLog::record($admin, 'admin.official-document.template-refreshed', $refreshed, [
+            'application_id' => $refreshed->enrollment_application_id,
+            'type' => $refreshed->type,
+            'previous_template_version_id' => $previousVersionId,
+            'new_template_version_id' => $activeVersion->id,
+        ]);
+
+        return $refreshed;
+    }
+
+    public function resolveProgramIdForApplication(EnrollmentApplication $application): ?int
+    {
+        $application->loadMissing('batch');
+        $programId = $application->training_program_id ?? $application->batch?->training_program_id;
+        if ($programId !== null) {
+            return (int) $programId;
+        }
+
+        $programName = trim((string) ($application->program ?? ''));
+        if ($programName === '') {
+            return null;
+        }
+
+        $matchedId = TrainingProgram::query()
+            ->whereRaw('LOWER(name) = ?', [strtolower($programName)])
+            ->value('id');
+
+        return $matchedId !== null ? (int) $matchedId : null;
+    }
+
+    public function resolveActiveTemplateVersionFor(EnrollmentApplication $application, string $type): ?DocumentTemplateVersion
+    {
+        $programId = $this->resolveProgramIdForApplication($application);
+
+        return app(DocumentStudioService::class)->resolveActiveVersion($type, $programId);
+    }
+
     public function refreshClippedCotcPdf(OfficialDocument $document): OfficialDocument
     {
         if ($document->type !== OfficialDocument::TYPE_COTC) {
@@ -230,6 +303,10 @@ class OfficialDocumentManager
         }
 
         try {
+            $metadata = is_array($document->metadata) ? $document->metadata : [];
+            unset($metadata['rendered_via_fallback'], $metadata['fallback_renderer'], $metadata['fallback_reason']);
+            $document->metadata = $metadata;
+
             if ($document->document_template_version_id !== null) {
                 $pdf = app(DocumentStudioRenderer::class)->render($document);
             } else {
@@ -242,7 +319,9 @@ class OfficialDocumentManager
                 throw new \RuntimeException('The generated PDF could not be stored.');
             }
 
-            $generated = DB::transaction(function () use ($document, $path, $pdf): OfficialDocument {
+            $renderedMetadata = is_array($document->metadata) ? $document->metadata : [];
+
+            $generated = DB::transaction(function () use ($document, $path, $pdf, $renderedMetadata): OfficialDocument {
                 $locked = OfficialDocument::query()->lockForUpdate()->findOrFail($document->id);
                 $locked->update([
                     'status' => OfficialDocument::STATUS_GENERATED,
@@ -250,6 +329,7 @@ class OfficialDocumentManager
                     'sha256' => hash('sha256', $pdf),
                     'generated_at' => now(),
                     'generation_error' => null,
+                    'metadata' => $renderedMetadata,
                 ]);
 
                 TraineeCompetencyRecord::query()
@@ -434,11 +514,12 @@ class OfficialDocumentManager
         $year = $application->batch?->year ?? now()->year;
         $activeTemplate = CertificateTemplate::activeFor($type);
 
-        $programId = $application->training_program_id ?? $application->batch?->training_program_id;
+        $programId = $this->resolveProgramIdForApplication($application);
         $activeStudioVersion = $templateVersion ?? app(DocumentStudioService::class)
             ->resolveActiveVersion($type, $programId);
         if ($activeStudioVersion && ($activeStudioVersion->template?->document_kind !== $type
             || ($activeStudioVersion->template->training_program_id
+                && $programId !== null
                 && (int) $activeStudioVersion->template->training_program_id !== (int) $programId))) {
             throw ValidationException::withMessages(['template' => 'This template does not apply to this enrollment.']);
         }

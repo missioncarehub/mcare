@@ -216,7 +216,10 @@ class DocumentStudioTakeoverSafetyTest extends TestCase
         $studio = app(DocumentStudioService::class);
         $studio->ensureDefaultTemplates();
         $batch = $this->lmsBatch();
-        ['application' => $enrollment] = $this->lmsTrainee($batch, ['learning_status' => EnrollmentApplication::LEARNING_GRADUATED]);
+        ['application' => $enrollment] = $this->lmsTrainee($batch, [
+            'program' => 'Unmapped Legacy Program',
+            'learning_status' => EnrollmentApplication::LEARNING_GRADUATED,
+        ]);
         $document = app(OfficialDocumentManager::class)->findOrCreateQueued($enrollment, 'cotc', $this->admin());
         $this->assertNotNull($document->document_template_version_id);
         $fallback = \Mockery::mock(FpdfOfficialDocumentRenderer::class);

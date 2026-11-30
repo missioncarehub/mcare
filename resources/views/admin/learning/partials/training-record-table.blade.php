@@ -92,6 +92,7 @@
                                 'type' => $cotcType,
                                 'document' => $cotc,
                                 'eligibility' => $eligibility,
+                                'activeVersion' => $record->active_template_versions[$cotcType] ?? null,
                             ])
                         </td>
                         <td>
@@ -100,6 +101,7 @@
                                 'type' => $torType,
                                 'document' => $tor,
                                 'eligibility' => $eligibility,
+                                'activeVersion' => $record->active_template_versions[$torType] ?? null,
                             ])
                         </td>
                     </tr>

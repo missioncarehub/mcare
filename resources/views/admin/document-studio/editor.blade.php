@@ -178,7 +178,7 @@
                         class="min-h-[44px] inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg text-purple-700 bg-purple-50 border border-purple-200 hover:bg-purple-100 dark:bg-purple-950/50 dark:text-purple-200 dark:border-purple-800 transition-colors shadow-xs"
                         title="Apply MCARE's replicated original {{ strtoupper($template->document_kind) }} paper layout">
                     <x-dashboard-icon name="award" class="w-4 h-4 text-purple-600 dark:text-purple-400" />
-                    <span class="hidden xl:inline">MCARE Original</span>
+                    <span class="hidden sm:inline">MCARE Original</span>
                 </button>
             </form>
             @endif

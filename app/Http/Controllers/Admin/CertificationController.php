@@ -6,11 +6,15 @@ use App\Http\Controllers\Controller;
 use App\Jobs\GenerateBatchTorExport;
 use App\Models\AdminActivityLog;
 use App\Models\BatchDocumentExport;
+use App\Models\DocumentTemplate;
+use App\Models\DocumentTemplateVersion;
 use App\Models\EnrollmentApplication;
 use App\Models\OfficialDocument;
 use App\Models\OfficialDocumentDownload;
 use App\Models\TrainingBatch;
 use App\Services\CompletionEligibilityService;
+use App\Services\DocumentStudio\DocumentStudioService;
+use App\Services\DocumentStudio\OfficialBlueprintBuilder;
 use App\Services\OfficialDocumentManager;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\RedirectResponse;
@@ -23,8 +27,12 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class CertificationController extends Controller
 {
-    public function index(Request $request, CompletionEligibilityService $eligibility): View
-    {
+    public function index(
+        Request $request,
+        CompletionEligibilityService $eligibility,
+        DocumentStudioService $studio,
+        OfficialDocumentManager $manager,
+    ): View {
         $validated = $request->validate([
             'batch_id' => ['nullable', 'integer', 'exists:training_batches,id'],
             'schedule' => ['nullable', Rule::in(['AM', 'PM'])],
@@ -33,8 +41,24 @@ class CertificationController extends Controller
         ]);
         $activeTab = ($validated['tab'] ?? 'active') === 'graduates' ? 'graduates' : 'active';
         $filters = collect($validated)->except('tab')->all();
+
+        $activeVersionCache = [];
+        $resolveActiveVersion = function (EnrollmentApplication $application, string $type) use ($manager, $studio, &$activeVersionCache): ?DocumentTemplateVersion {
+            $programId = $manager->resolveProgramIdForApplication($application);
+            $cacheKey = ($programId ?? 'global').':'.$type;
+            if (! array_key_exists($cacheKey, $activeVersionCache)) {
+                $activeVersionCache[$cacheKey] = $studio->resolveActiveVersion($type, $programId);
+            }
+
+            return $activeVersionCache[$cacheKey];
+        };
+
         $records = EnrollmentApplication::query()
-            ->with(['batch', 'officialDocuments' => fn ($query) => $query->latest('version')])
+            ->with([
+                'batch',
+                'trainingProgram',
+                'officialDocuments' => fn ($query) => $query->with('documentTemplateVersion')->latest('version'),
+            ])
             ->where('status', EnrollmentApplication::STATUS_APPROVED)
             ->when($filters['batch_id'] ?? null, fn ($query, $batchId) => $query
                 ->where('training_batch_id', $batchId))
@@ -43,10 +67,14 @@ class CertificationController extends Controller
             ->orderBy('last_name')
             ->orderBy('first_name')
             ->get()
-            ->transform(function ($application) use ($eligibility) {
+            ->transform(function ($application) use ($eligibility, $resolveActiveVersion) {
                 $eval = $eligibility->evaluate($application);
                 $eval['can_issue_tor'] = $eligibility->canIssueTor($application, $eval);
                 $application->completion_eligibility = $eval;
+                $application->active_template_versions = [
+                    OfficialDocument::TYPE_COTC => $resolveActiveVersion($application, OfficialDocument::TYPE_COTC),
+                    OfficialDocument::TYPE_TOR => $resolveActiveVersion($application, OfficialDocument::TYPE_TOR),
+                ];
 
                 return $application;
             });
@@ -65,11 +93,37 @@ class CertificationController extends Controller
             ->reject(fn ($application) => $application->learning_status === EnrollmentApplication::LEARNING_GRADUATED)
             ->values();
 
+        $activeStudioDesigns = DocumentTemplate::query()
+            ->active()
+            ->whereIn('document_kind', [DocumentTemplate::KIND_COTC, DocumentTemplate::KIND_TOR])
+            ->whereNotNull('active_version_id')
+            ->with(['activeVersion', 'trainingProgram'])
+            ->orderByRaw('CASE WHEN training_program_id IS NULL THEN 1 ELSE 0 END')
+            ->orderBy('training_program_id')
+            ->orderBy('document_kind')
+            ->orderByDesc('id')
+            ->get()
+            ->unique(fn (DocumentTemplate $template) => ($template->training_program_id ?? 'global').':'.$template->document_kind)
+            ->values()
+            ->map(function (DocumentTemplate $template): array {
+                $preset = $template->activeVersion?->editor_state['blueprint_preset'] ?? null;
+
+                return [
+                    'template' => $template,
+                    'version' => $template->activeVersion,
+                    'is_official_mcare' => in_array($preset, [
+                        OfficialBlueprintBuilder::COTC_PRESET,
+                        OfficialBlueprintBuilder::TOR_PRESET,
+                    ], true),
+                ];
+            });
+
         return view('admin.learning.certificates', [
             'activeTab' => $activeTab,
             'activeTrainees' => $activeTrainees,
             'graduates' => $graduates,
             'filters' => $filters,
+            'activeStudioDesigns' => $activeStudioDesigns,
             'batches' => TrainingBatch::query()->orderByDesc('year')->orderBy('name')->get(),
             'exports' => BatchDocumentExport::query()
                 ->with(['batch', 'requestedBy'])
@@ -87,10 +141,17 @@ class CertificationController extends Controller
     ): RedirectResponse {
         $document = $manager->queue($enrollmentApplication, $type, $request->user());
 
-        return back()->with(
-            'saved',
-            strtoupper($document->type).' generated successfully as '.$document->document_number.'.',
-        );
+        return $this->documentGenerationRedirect($document, 'generated successfully');
+    }
+
+    public function refreshTemplate(
+        Request $request,
+        OfficialDocument $officialDocument,
+        OfficialDocumentManager $manager,
+    ): RedirectResponse {
+        $document = $manager->refreshUnreleasedWithActiveTemplate($officialDocument, $request->user());
+
+        return $this->documentGenerationRedirect($document, 'updated to the active template design');
     }
 
     public function release(
@@ -138,7 +199,27 @@ class CertificationController extends Controller
         ]);
         $document = $manager->reissue($enrollmentApplication, $type, $request->user(), $validated['reason']);
 
-        return back()->with('saved', strtoupper($document->type).' reissued successfully as '.$document->document_number.'.');
+        return $this->documentGenerationRedirect($document, 'reissued successfully');
+    }
+
+    private function documentGenerationRedirect(OfficialDocument $document, string $actionPhrase): RedirectResponse
+    {
+        if (data_get($document->metadata, 'rendered_via_fallback') === true) {
+            return back()->with(
+                'warning',
+                strtoupper($document->type).' was rendered as '.$document->document_number.' using the fallback PDF layout because Document Studio could not render the active template. Review the template in Document Studio or check the server render logs.',
+            );
+        }
+
+        $document->loadMissing('documentTemplateVersion');
+        $versionSuffix = $document->documentTemplateVersion
+            ? ' (Document Studio v'.$document->documentTemplateVersion->version_number.')'
+            : '';
+
+        return back()->with(
+            'saved',
+            strtoupper($document->type).' '.$actionPhrase.' as '.$document->document_number.$versionSuffix.'.',
+        );
     }
 
     public function download(
