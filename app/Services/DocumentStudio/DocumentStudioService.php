@@ -1435,6 +1435,7 @@ class DocumentStudioService
                     ->where('training_program_id', $programId)
                     ->where('is_active', false)
                     ->whereNull('active_version_id')
+                    ->withCount('versions')
                     ->with(['createdBy', 'updatedBy'])
                     ->orderByRaw('COALESCE(draft_updated_at, updated_at) DESC')
                     ->orderByDesc('id')

@@ -205,7 +205,8 @@
             </button>
 
             @if(! $template->is_system_default && $template->active_version_id === null && ! ($hasPublishedHistory ?? false))
-                <form method="POST"
+                <form id="form-discard-draft"
+                      method="POST"
                       action="{{ route('admin.document-studio.destroy', $template) }}"
                       data-studio-confirm
                       data-confirm-title="Discard Working Draft?"
@@ -523,8 +524,8 @@
     <div class="bg-white dark:bg-gray-850 rounded-xl max-w-md w-full p-6 shadow-xl border border-gray-200 dark:border-gray-800">
         <div class="flex items-center justify-between pb-3 border-b border-gray-200 dark:border-gray-800">
             <h3 class="text-base font-semibold text-gray-900 dark:text-white">Publish Immutable Version</h3>
-            <button type="button" id="btn-cancel-publish" class="text-gray-400 hover:text-gray-500">
-                <x-dashboard-icon name="check" class="w-5 h-5" />
+            <button type="button" id="btn-cancel-publish" aria-label="Close publish dialog" class="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">
+                <x-dashboard-icon name="xmark" class="w-5 h-5" />
             </button>
         </div>
         <form id="form-publish" class="mt-4 space-y-4">
@@ -558,8 +559,8 @@
     <div class="bg-white dark:bg-gray-850 rounded-xl max-w-lg w-full p-6 shadow-xl border border-gray-200 dark:border-gray-800">
         <div class="flex items-center justify-between pb-3 border-b border-gray-200 dark:border-gray-800">
             <h3 class="text-base font-semibold text-gray-900 dark:text-white">Upload Asset</h3>
-            <button type="button" id="btn-close-assets" class="text-gray-400 hover:text-gray-500">
-                <x-dashboard-icon name="check" class="w-5 h-5" />
+            <button type="button" id="btn-close-assets" aria-label="Close upload dialog" class="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">
+                <x-dashboard-icon name="xmark" class="w-5 h-5" />
             </button>
         </div>
         <form id="form-upload-asset" class="mt-4 space-y-4">

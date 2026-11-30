@@ -468,4 +468,94 @@ class DocumentStudioTemplateCrudTest extends TestCase
         $this->assertStringContainsString('downloadable-pdf-draft.pdf', $disposition);
         $this->assertStringStartsWith('%PDF-', (string) $pdfResponse->getContent());
     }
+
+    public function test_inactive_published_draft_hides_discard_and_studio_icons_have_zero_fallbacks(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        RolePermissionMatrix::syncUser($admin);
+
+        app(\App\Services\DocumentStudio\DocumentStudioService::class)->ensureDefaultTemplates();
+        $program = \App\Models\TrainingProgram::query()->firstOrFail();
+
+        $draft = DocumentTemplate::create([
+            'name' => 'Inactive Versioned COTC',
+            'slug' => 'inactive-versioned-cotc',
+            'document_kind' => DocumentTemplate::KIND_COTC,
+            'training_program_id' => $program->id,
+            'engine' => DocumentTemplate::ENGINE_PDFME,
+            'is_active' => false,
+            'draft_revision' => 1,
+            'draft_state' => [
+                'schemas' => [[
+                    ['name' => 'trainee_name', 'type' => 'text', 'content' => '{{trainee_name}}'],
+                ]],
+            ],
+        ]);
+
+        // Before publishing, editor shows #form-discard-draft and clean xmark close buttons (no fallback ? icons inside main content)
+        $beforePublishEditor = $this->actingAs($admin)
+            ->get(route('admin.document-studio.edit', $draft))
+            ->assertOk()
+            ->assertSee('id="form-discard-draft"', false)
+            ->assertSee('aria-label="Close publish dialog"', false)
+            ->assertSee('aria-label="Close upload dialog"', false)
+            ->getContent();
+        $editorMain = substr($beforePublishEditor, (int) strpos($beforePublishEditor, '<main'));
+        $this->assertStringNotContainsString('M9.6 9a2.6 2.6 0 1 1 3.2 2.5', $editorMain, 'Editor main content must not render fallback circle-question icon paths.');
+
+        // Publish WITHOUT setting active (make_active = false), then make a new unsaved draft edit
+        $this->actingAs($admin)->postJson(route('admin.document-studio.publish', $draft), [
+            'changelog' => 'Staged v1 release',
+            'make_active' => false,
+            'draft_revision' => 1,
+        ])->assertOk();
+
+        $draft->refresh();
+        $this->actingAs($admin)->patchJson(route('admin.document-studio.draft.save', $draft), [
+            'draft_revision' => $draft->draft_revision,
+            'draft_state' => [
+                'schemas' => [[
+                    ['name' => 'trainee_name', 'type' => 'text', 'content' => '{{trainee_name}}'],
+                    ['name' => 'release_date', 'type' => 'text', 'content' => '{{release_date}}'],
+                ]],
+            ],
+        ])->assertOk();
+
+        // Active Credentials card and Editor must NOT offer Discard once version history exists
+        $publishedIndexHtml = $this->actingAs($admin)
+            ->get(route('admin.document-studio.index', ['view' => 'published', 'program_id' => $program->id]))
+            ->assertOk()
+            ->assertDontSee('action="'.route('admin.document-studio.destroy', $draft).'"', false)
+            ->getContent();
+        $indexMain = substr($publishedIndexHtml, (int) strpos($publishedIndexHtml, '<main'));
+        $this->assertStringNotContainsString('M9.6 9a2.6 2.6 0 1 1 3.2 2.5', $indexMain, 'Studio index main content must not render fallback circle-question icon paths.');
+
+        $this->actingAs($admin)
+            ->get(route('admin.document-studio.edit', $draft))
+            ->assertOk()
+            ->assertDontSee('id="form-discard-draft"', false);
+
+        // Permanent guardrail: every static <x-dashboard-icon name="..."> across resources/views resolves to a defined icon
+        $iconComponent = file_get_contents(resource_path('views/components/dashboard-icon.blade.php'));
+        preg_match_all("/'([a-z0-9-]+)'\s*=>/", (string) $iconComponent, $definedMatches);
+        $definedIcons = array_flip($definedMatches[1] ?? []);
+
+        $missing = [];
+        $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(resource_path('views')));
+        foreach ($iterator as $file) {
+            if (! $file->isFile() || ! str_ends_with($file->getFilename(), '.blade.php')) {
+                continue;
+            }
+            $blade = (string) file_get_contents($file->getPathname());
+            if (preg_match_all('/<x-dashboard-icon\s+name="([^"$]+)"/', $blade, $usages)) {
+                foreach ($usages[1] as $rawName) {
+                    $normalized = (string) preg_replace('/^fa-/', '', $rawName);
+                    if (! isset($definedIcons[$normalized])) {
+                        $missing[] = $file->getFilename().': '.$normalized;
+                    }
+                }
+            }
+        }
+        $this->assertSame([], array_values(array_unique($missing)), 'Undefined <x-dashboard-icon> keys found in Blade views.');
+    }
 }

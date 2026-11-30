@@ -330,13 +330,14 @@ class DocumentStudioApp {
                 this.updateAuditBanner(data.audit);
             }
             const versionLabel = document.getElementById('active-version-number');
-            if (makeActive && versionLabel) versionLabel.textContent = `v${data.version.version_number}`;
+            if (versionLabel) versionLabel.textContent = `v${data.version.version_number}`;
             const lifecycleBadge = document.getElementById('studio-doc-lifecycle-badge');
             if (lifecycleBadge) {
                 lifecycleBadge.textContent = makeActive
                     ? `Published v${data.version.version_number}`
                     : `v${data.version.version_number} (Saved)`;
             }
+            document.getElementById('form-discard-draft')?.remove();
             document.getElementById('publish-modal')?.classList.add('hidden');
             notifyStudio(`Version ${data.version.version_number} is published.${makeActive ? ' It is now the active design.' : ''}`, 'success', 'Version published');
             return data;

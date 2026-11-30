@@ -280,7 +280,7 @@
                                 @endif
                             </div>
                             <div class="flex items-center gap-1">
-                                @if($latestDraft && ! $latestDraft->is_system_default && ! $latestDraft->is_active && $latestDraft->active_version_id === null)
+                                @if($latestDraft && ! $latestDraft->is_system_default && $latestDraft->active_version_id === null && (int) ($latestDraft->versions_count ?? 0) === 0)
                                     <form method="POST"
                                           action="{{ route('admin.document-studio.destroy', $latestDraft) }}"
                                           data-studio-confirm

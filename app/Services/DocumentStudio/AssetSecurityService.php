@@ -74,7 +74,7 @@ class AssetSecurityService
             $contents = ob_get_clean();
             imagedestroy($image);
             if (! is_string($contents) || strlen($contents) > self::MAX_IMAGE_BYTES) {
-                throw ValidationException::withMessages(['file' => 'The converted image exceeds the 5 MB limit.']);
+                throw ValidationException::withMessages(['file' => 'The converted image exceeds the 15 MB limit.']);
             }
             $extension = 'png';
             $mime = 'image/png';
@@ -169,7 +169,7 @@ class AssetSecurityService
         }
 
         if ($size > self::MAX_IMAGE_BYTES) {
-            throw ValidationException::withMessages(['file' => 'Image exceeds the 5 MB limit.']);
+            throw ValidationException::withMessages(['file' => 'Image exceeds the 15 MB limit.']);
         }
 
         $allowedExtensions = ['png', 'jpg', 'jpeg', 'webp'];
