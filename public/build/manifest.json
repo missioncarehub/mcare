@@ -15,8 +15,8 @@
       "_preload-helper-D4aPaSvo.js"
     ]
   },
-  "_fonts-CHrdxN3_.js": {
-    "file": "assets/fonts-CHrdxN3_.js",
+  "_fonts-CCIPokEm.js": {
+    "file": "assets/fonts-CCIPokEm.js",
     "name": "fonts"
   },
   "_pdf-BB7VJXIB.js": {
@@ -34,12 +34,12 @@
       "_pdf-BB7VJXIB.js"
     ]
   },
-  "_pdfme-render-B-Afb8I3.js": {
-    "file": "assets/pdfme-render-B-Afb8I3.js",
+  "_pdfme-render-W9Gx6e0J.js": {
+    "file": "assets/pdfme-render-W9Gx6e0J.js",
     "name": "pdfme-render",
     "imports": [
       "_preload-helper-D4aPaSvo.js",
-      "_fonts-CHrdxN3_.js",
+      "_fonts-CCIPokEm.js",
       "_base64-js-DlcUtmrj.js"
     ],
     "dynamicImports": [
@@ -57,12 +57,12 @@
     "src": "node_modules/@pdfme/converter/dist/assets/clawpdf-worker-D8--gwJc.js"
   },
   "node_modules/@pdfme/generator/dist/index.js": {
-    "file": "assets/dist-BxgGtbVT.js",
+    "file": "assets/dist-ShLX_1Sg.js",
     "name": "dist",
     "src": "node_modules/@pdfme/generator/dist/index.js",
     "isDynamicEntry": true,
     "imports": [
-      "_pdfme-render-B-Afb8I3.js"
+      "_pdfme-render-W9Gx6e0J.js"
     ]
   },
   "node_modules/clawpdf/dist/browser.js": {
@@ -119,7 +119,7 @@
     "isDynamicEntry": true
   },
   "resources/css/app.css": {
-    "file": "assets/app-CTopLtLT.css",
+    "file": "assets/app-syKq2hk1.css",
     "name": "app",
     "names": [
       "app.css"
@@ -147,12 +147,12 @@
     ]
   },
   "resources/js/document-studio/fabric-adapter.js": {
-    "file": "assets/fabric-adapter-8xU7xVOi.js",
+    "file": "assets/fabric-adapter-DDpRX4pC.js",
     "name": "fabric-adapter",
     "src": "resources/js/document-studio/fabric-adapter.js",
     "isDynamicEntry": true,
     "imports": [
-      "_fonts-CHrdxN3_.js"
+      "_fonts-CCIPokEm.js"
     ]
   },
   "resources/js/document-studio/new-document.js": {
@@ -166,14 +166,14 @@
     ]
   },
   "resources/js/document-studio/pdfme-adapter.js": {
-    "file": "assets/pdfme-adapter-C0jp2eni.js",
+    "file": "assets/pdfme-adapter-DVi8z4LM.js",
     "name": "pdfme-adapter",
     "src": "resources/js/document-studio/pdfme-adapter.js",
     "isEntry": true,
     "imports": [
       "_preload-helper-D4aPaSvo.js",
-      "_fonts-CHrdxN3_.js",
-      "_pdfme-render-B-Afb8I3.js"
+      "_fonts-CCIPokEm.js",
+      "_pdfme-render-W9Gx6e0J.js"
     ],
     "dynamicImports": [
       "node_modules/clawpdf/dist/browser.js"
@@ -183,7 +183,7 @@
     ]
   },
   "resources/js/document-studio/preview.js": {
-    "file": "assets/preview-u1-lmZow.js",
+    "file": "assets/preview-Y1dy-0My.js",
     "name": "preview",
     "src": "resources/js/document-studio/preview.js",
     "isEntry": true,
@@ -192,11 +192,11 @@
       "_pdf-loader-CBkUTBAe.js"
     ],
     "dynamicImports": [
-      "_pdfme-render-B-Afb8I3.js"
+      "_pdfme-render-W9Gx6e0J.js"
     ]
   },
   "resources/js/document-studio/rkword-adapter.js": {
-    "file": "assets/rkword-adapter-B-wAIgeU.js",
+    "file": "assets/rkword-adapter-CNx84udD.js",
     "name": "rkword-adapter",
     "src": "resources/js/document-studio/rkword-adapter.js",
     "isDynamicEntry": true,
@@ -212,7 +212,7 @@
     ]
   },
   "resources/js/document-studio/studio.js": {
-    "file": "assets/studio-W6pHV12I.js",
+    "file": "assets/studio-DzDuFK1o.js",
     "name": "studio",
     "src": "resources/js/document-studio/studio.js",
     "isEntry": true,
@@ -220,7 +220,7 @@
       "_preload-helper-D4aPaSvo.js",
       "resources/js/document-studio/preview.js",
       "resources/js/document-studio/preview.js",
-      "_fonts-CHrdxN3_.js"
+      "_fonts-CCIPokEm.js"
     ],
     "dynamicImports": [
       "resources/js/document-studio/fabric-adapter.js",

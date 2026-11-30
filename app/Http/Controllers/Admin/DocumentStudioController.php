@@ -502,6 +502,22 @@ class DocumentStudioController extends Controller
         return back()->with('saved', 'Working draft discarded.');
     }
 
+    public function applyOfficialBlueprint(Request $request, DocumentTemplate $template): RedirectResponse
+    {
+        $this->authorize('update', $template);
+
+        $updated = $this->studioService->applyOfficialBlueprint(
+            $template,
+            $request->user(),
+            $request->boolean('publish', true),
+        );
+        $this->forgetPreviewCache($updated);
+
+        return redirect()
+            ->route('admin.document-studio.edit', $updated)
+            ->with('saved', 'Official MCARE original '.strtoupper($updated->document_kind).' layout applied and published.');
+    }
+
     private function hasUnsavedDraftEdits(DocumentTemplate $template): bool
     {
         if (! $template->activeVersion) {

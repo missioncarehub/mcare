@@ -4,6 +4,9 @@ export const CERTIFICATE_FONTS = [
     { key: 'AlexBrush', label: 'Alex Brush (Script)', category: 'script', file: 'AlexBrush-Regular.ttf' },
     { key: 'PinyonScript', label: 'Pinyon Script (Calligraphy)', category: 'script', file: 'PinyonScript-Regular.ttf' },
 
+    // Old English / Blackletter Gothic (official MCARE COTC headline)
+    { key: 'UnifrakturMaguntia', label: 'UnifrakturMaguntia (Old English)', category: 'serif', file: 'UnifrakturMaguntia-Regular.ttf' },
+
     // Formal / Classic Serif (ideal for headings, programs & signatories)
     { key: 'Cinzel', label: 'Cinzel', category: 'serif', file: 'Cinzel-Regular.ttf' },
     { key: 'Cinzel-Bold', label: 'Cinzel Bold', category: 'serif', file: 'Cinzel-Bold.ttf' },

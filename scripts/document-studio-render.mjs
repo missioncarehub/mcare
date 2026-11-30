@@ -3,7 +3,7 @@ import { paginateSourceLayout } from './document-studio-source-layout.mjs';
 
 import fs from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { normalizeStudioSchema, studioTables, tableBinding } from '../resources/js/document-studio/tables.js';
+import { normalizeStudioSchema, studioTables, tableBinding, tableColumnKeys } from '../resources/js/document-studio/tables.js';
 import { CERTIFICATE_FONTS } from '../resources/js/document-studio/fonts.js';
 import path from 'node:path';
 import { generate } from '@pdfme/generator';
@@ -311,7 +311,7 @@ async function renderPdfme(payload) {
             // Tables in pdfme need JSON string of 2D array or structured data
             if (field.type === 'table' && Array.isArray(val)) {
                 if (val.length > 0 && typeof val[0] === 'object' && !Array.isArray(val[0])) {
-                    const keys = studioTables[tableBinding(field)]?.keys || Object.keys(val[0]);
+                    const keys = tableColumnKeys(field) || studioTables[tableBinding(field)]?.keys || Object.keys(val[0]);
                     const rows = val.map(row => keys.map(k => String(row[k] ?? '')));
                     val = JSON.stringify(rows);
                 } else {

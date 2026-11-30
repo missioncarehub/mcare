@@ -383,21 +383,10 @@ class DocumentStudioService
             }
         }
 
+        $blueprintBuilder = app(OfficialBlueprintBuilder::class);
+
         // 1. COTC Default Template
         if (! DocumentTemplate::where('slug', 'default-cotc')->exists()) {
-            $cotcState = [
-                'schema_version' => '1.0',
-                'engine' => DocumentTemplate::ENGINE_PDFME,
-                'page' => [
-                    'size' => 'letter',
-                    'orientation' => 'landscape',
-                    'width_mm' => 279.4,
-                    'height_mm' => 215.9,
-                ],
-                'base_pdf_url' => '/assets/cotc-base-template.pdf',
-                'elements' => $this->defaultCotcElements('CAREGIVING NC II'),
-            ];
-
             $cotc = DocumentTemplate::create([
                 'name' => 'Official Certificate of Training Completion (Default)',
                 'slug' => 'default-cotc',
@@ -406,69 +395,22 @@ class DocumentStudioService
                 'is_active' => true,
                 'is_system_default' => true,
                 'draft_revision' => 1,
-                'draft_state' => $cotcState,
+                'draft_state' => [
+                    'schema_version' => '1.0',
+                    'engine' => DocumentTemplate::ENGINE_PDFME,
+                    'page' => ['size' => 'letter', 'orientation' => 'landscape', 'width_mm' => 279.4, 'height_mm' => 215.9],
+                    'base_pdf_url' => '/assets/cotc-base-template.pdf',
+                    'schemas' => [[]],
+                ],
                 'draft_updated_at' => now(),
             ]);
 
-            $this->publishVersion($cotc, 'Initial system release', true);
+            $cotc->update(['draft_state' => $blueprintBuilder->buildCotcState($cotc)]);
+            $this->publishVersion($cotc->fresh(), 'Initial system release', true);
         }
 
         // 2. TOR Default Template
         if (! DocumentTemplate::where('slug', 'default-tor')->exists()) {
-            $torState = [
-                'schema_version' => '1.0',
-                'engine' => DocumentTemplate::ENGINE_PDFME,
-                'page' => [
-                    'size' => 'a4',
-                    'orientation' => 'portrait',
-                    'width_mm' => 210.0,
-                    'height_mm' => 297.0,
-                ],
-                'elements' => [
-                    [
-                        'id' => 'title',
-                        'type' => 'text',
-                        'x' => 15.0,
-                        'y' => 20.0,
-                        'width' => 180.0,
-                        'height' => 10.0,
-                        'fontSize' => 16,
-                        'fontWeight' => 'bold',
-                        'textAlign' => 'center',
-                        'binding' => 'OFFICIAL TRANSCRIPT OF RECORDS',
-                    ],
-                    [
-                        'id' => 'trainee_name',
-                        'type' => 'text',
-                        'x' => 15.0,
-                        'y' => 45.0,
-                        'width' => 180.0,
-                        'height' => 8.0,
-                        'fontSize' => 12,
-                        'fontWeight' => 'bold',
-                        'binding' => 'Name: {{trainee_name}}',
-                    ],
-                    [
-                        'id' => 'program_name',
-                        'type' => 'text',
-                        'x' => 15.0,
-                        'y' => 55.0,
-                        'width' => 180.0,
-                        'height' => 8.0,
-                        'fontSize' => 11,
-                        'binding' => 'Program: {{training_program}} ({{batch_name}})',
-                    ],
-                    [
-                        'id' => 'competencies_table',
-                        'type' => 'table',
-                        'x' => 15.0,
-                        'y' => 70.0,
-                        'width' => 180.0,
-                        'binding' => 'tor_competencies',
-                    ],
-                ],
-            ];
-
             $tor = DocumentTemplate::create([
                 'name' => 'Official Transcript of Records (Default)',
                 'slug' => 'default-tor',
@@ -477,11 +419,18 @@ class DocumentStudioService
                 'is_active' => true,
                 'is_system_default' => true,
                 'draft_revision' => 1,
-                'draft_state' => $torState,
+                'draft_state' => [
+                    'schema_version' => '1.0',
+                    'engine' => DocumentTemplate::ENGINE_PDFME,
+                    'page' => ['size' => 'a4', 'orientation' => 'portrait', 'width_mm' => 210.0, 'height_mm' => 297.0],
+                    'base_pdf_url' => '/assets/tor-base-template.pdf',
+                    'schemas' => [[]],
+                ],
                 'draft_updated_at' => now(),
             ]);
 
-            $this->publishVersion($tor, 'Initial system release', true);
+            $tor->update(['draft_state' => $blueprintBuilder->buildTorState($tor)]);
+            $this->publishVersion($tor->fresh(), 'Initial system release', true);
         }
 
         // 3. SOA Default Template
@@ -932,31 +881,13 @@ class DocumentStudioService
 
     public function ensureProgramSpecificTemplates(\App\Models\TrainingProgram $program): void
     {
-        $programUpper = mb_strtoupper($program->name);
-        $nameFont = str_contains($programUpper, 'NC III') ? 'GreatVibes' : 'PlayfairDisplay-Bold';
+        $blueprintBuilder = app(OfficialBlueprintBuilder::class);
 
-        // 1. Program-Specific COTC Template (100% Dynamic PDFme)
+        // 1. Program-Specific COTC Template (Authentic Original MCARE Layout in Native PDFme)
         $cotcSlug = "cotc-program-{$program->id}";
         $existingCotc = DocumentTemplate::where('document_kind', DocumentTemplate::KIND_COTC)
             ->where('training_program_id', $program->id)
             ->first();
-
-        $buildCotcState = function (DocumentTemplate $template) use ($programUpper, $nameFont): array {
-            $logoAsset = $this->seedDefaultLogoAsset($template);
-
-            return [
-                'schema_version' => '1.0',
-                'engine' => DocumentTemplate::ENGINE_PDFME,
-                'page' => [
-                    'size' => 'letter',
-                    'orientation' => 'landscape',
-                    'width_mm' => 279.4,
-                    'height_mm' => 215.9,
-                ],
-                'base_pdf_url' => '/assets/cotc-base-template.pdf',
-                'schemas' => [$this->defaultCotcSchemas($programUpper, $nameFont, $logoAsset)],
-            ];
-        };
 
         if (! $existingCotc && ! DocumentTemplate::where('slug', $cotcSlug)->exists()) {
             $cotc = DocumentTemplate::create([
@@ -977,117 +908,22 @@ class DocumentStudioService
                 ],
                 'draft_updated_at' => now(),
             ]);
-            $cotcState = $buildCotcState($cotc);
+            $cotcState = $blueprintBuilder->buildCotcState($cotc, $program);
             $cotc->update(['draft_state' => $cotcState]);
-            $this->publishVersion($cotc->fresh(), "Initial release for {$program->name}", true);
+            $this->publishVersion($cotc->fresh(), "Official MCARE COTC layout for {$program->name}", true);
         } elseif ($existingCotc && $this->shouldUpgradeBaselineTemplate($existingCotc, $cotcSlug)) {
-            $this->upgradeBaselineTemplate($existingCotc, $buildCotcState($existingCotc), "Clean blank-border dynamic PDFme layout for {$program->name}");
+            $this->upgradeBaselineTemplate(
+                $existingCotc,
+                $blueprintBuilder->buildCotcState($existingCotc, $program),
+                "Official MCARE original COTC layout for {$program->name}",
+            );
         }
 
-        // 2. Program-Specific TOR Template (Native PDFme Schemas)
+        // 2. Program-Specific TOR Template (Authentic Original MCARE A4 TOR Layout in Native PDFme)
         $torSlug = "tor-program-{$program->id}";
         $existingTor = DocumentTemplate::where('document_kind', DocumentTemplate::KIND_TOR)
             ->where('training_program_id', $program->id)
             ->first();
-
-        $torState = [
-            'schema_version' => '1.0',
-            'engine' => DocumentTemplate::ENGINE_PDFME,
-            'page' => [
-                'size' => 'a4',
-                'orientation' => 'portrait',
-                'width_mm' => 210.0,
-                'height_mm' => 297.0,
-            ],
-            'schemas' => [[
-                [
-                    'name' => 'title',
-                    'type' => 'text',
-                    'position' => ['x' => 15.0, 'y' => 18.0],
-                    'width' => 180.0,
-                    'height' => 8.0,
-                    'fontSize' => 16,
-                    'fontName' => 'Cinzel-Bold',
-                    'fontColor' => '#1e1b4b',
-                    'alignment' => 'center',
-                    'content' => 'OFFICIAL TRANSCRIPT OF RECORDS',
-                ],
-                [
-                    'name' => 'trainee_name',
-                    'type' => 'text',
-                    'position' => ['x' => 15.0, 'y' => 34.0],
-                    'width' => 180.0,
-                    'height' => 7.0,
-                    'fontSize' => 12,
-                    'fontName' => 'PlayfairDisplay-Bold',
-                    'fontColor' => '#111827',
-                    'alignment' => 'left',
-                    'binding' => 'Name: {{trainee_name}}',
-                    'content' => 'Name: {{trainee_name}}',
-                ],
-                [
-                    'name' => 'program_name',
-                    'type' => 'text',
-                    'position' => ['x' => 15.0, 'y' => 46.0],
-                    'width' => 180.0,
-                    'height' => 7.0,
-                    'fontSize' => 11,
-                    'fontName' => 'Montserrat',
-                    'fontColor' => '#374151',
-                    'alignment' => 'left',
-                    'binding' => 'Course: {{training_program}}',
-                    'content' => 'Course: {{training_program}}',
-                ],
-                [
-                    'name' => 'release_date',
-                    'type' => 'text',
-                    'position' => ['x' => 15.0, 'y' => 58.0],
-                    'width' => 180.0,
-                    'height' => 6.0,
-                    'fontSize' => 9,
-                    'fontName' => 'Montserrat',
-                    'fontColor' => '#4b5563',
-                    'alignment' => 'left',
-                    'binding' => 'Date Released: {{release_date}}',
-                    'content' => 'Date Released: {{release_date}}',
-                ],
-                [
-                    'name' => 'competencies_table',
-                    'type' => 'table',
-                    'position' => ['x' => 15.0, 'y' => 70.0],
-                    'width' => 180.0,
-                    'height' => 150.0,
-                    'binding' => 'tor_competencies',
-                    'content' => '[]',
-                ],
-                [
-                    'name' => 'trainer_signatory',
-                    'type' => 'text',
-                    'position' => ['x' => 15.0, 'y' => 245.0],
-                    'width' => 80.0,
-                    'height' => 12.0,
-                    'fontSize' => 9,
-                    'fontName' => 'Montserrat',
-                    'fontColor' => '#111827',
-                    'alignment' => 'left',
-                    'binding' => 'Lead Trainer: {{trainer_name}}',
-                    'content' => 'Lead Trainer: {{trainer_name}}',
-                ],
-                [
-                    'name' => 'registrar_signatory',
-                    'type' => 'text',
-                    'position' => ['x' => 115.0, 'y' => 245.0],
-                    'width' => 80.0,
-                    'height' => 12.0,
-                    'fontSize' => 9,
-                    'fontName' => 'Montserrat',
-                    'fontColor' => '#111827',
-                    'alignment' => 'left',
-                    'binding' => 'Registrar: {{registrar_name}}',
-                    'content' => 'Registrar: {{registrar_name}}',
-                ],
-            ]],
-        ];
 
         if (! $existingTor && ! DocumentTemplate::where('slug', $torSlug)->exists()) {
             $tor = DocumentTemplate::create([
@@ -1099,36 +935,104 @@ class DocumentStudioService
                 'is_active' => true,
                 'is_system_default' => false,
                 'draft_revision' => 1,
-                'draft_state' => $torState,
+                'draft_state' => [
+                    'schema_version' => '1.0',
+                    'engine' => DocumentTemplate::ENGINE_PDFME,
+                    'page' => ['size' => 'a4', 'orientation' => 'portrait', 'width_mm' => 210.0, 'height_mm' => 297.0],
+                    'base_pdf_url' => '/assets/tor-base-template.pdf',
+                    'schemas' => [[]],
+                ],
                 'draft_updated_at' => now(),
             ]);
-            $this->publishVersion($tor, "Initial release for {$program->name}", true);
+            $torState = $blueprintBuilder->buildTorState($tor, $program);
+            $tor->update(['draft_state' => $torState]);
+            $this->publishVersion($tor->fresh(), "Official MCARE TOR layout for {$program->name}", true);
         } elseif ($existingTor && $this->shouldUpgradeBaselineTemplate($existingTor, $torSlug)) {
-            $this->upgradeBaselineTemplate($existingTor, $torState, "Native PDFme transcript layout for {$program->name}");
+            $this->upgradeBaselineTemplate(
+                $existingTor,
+                $blueprintBuilder->buildTorState($existingTor, $program),
+                "Official MCARE original TOR layout for {$program->name}",
+            );
         }
+    }
+
+    /**
+     * Load the authentic MCARE original COTC or TOR PDFme blueprint onto a template.
+     */
+    public function applyOfficialBlueprint(DocumentTemplate $template, ?User $user = null, bool $publish = false): DocumentTemplate
+    {
+        if (! in_array($template->document_kind, [DocumentTemplate::KIND_COTC, DocumentTemplate::KIND_TOR], true)) {
+            throw ValidationException::withMessages([
+                'template' => 'Official MCARE paper blueprints are available for COTC and TOR templates.',
+            ]);
+        }
+
+        $builder = app(OfficialBlueprintBuilder::class);
+        $program = $template->trainingProgram;
+        $state = $template->document_kind === DocumentTemplate::KIND_COTC
+            ? $builder->buildCotcState($template, $program)
+            : $builder->buildTorState($template, $program);
+
+        $template->update([
+            'engine' => DocumentTemplate::ENGINE_PDFME,
+            'draft_state' => $state,
+            'draft_revision' => (int) $template->draft_revision + 1,
+            'draft_updated_at' => now(),
+            'updated_by_id' => $user?->id,
+        ]);
+
+        if ($publish) {
+            $this->publishVersion(
+                $template->fresh(),
+                'Applied official MCARE original '.strtoupper($template->document_kind).' layout',
+                true,
+                $user,
+            );
+        }
+
+        return $template->fresh(['activeVersion', 'trainingProgram']);
     }
 
     private function shouldUpgradeBaselineTemplate(DocumentTemplate $template, string $expectedSlug): bool
     {
-        if ($template->slug !== $expectedSlug || (int) $template->draft_revision !== 1) {
+        if ($template->slug !== $expectedSlug) {
             return false;
         }
-        if ($template->versions()->count() > 1) {
-            return false;
-        }
+
         $state = $template->draft_state ?? [];
+        $expectedPreset = $template->document_kind === DocumentTemplate::KIND_COTC
+            ? OfficialBlueprintBuilder::COTC_PRESET
+            : OfficialBlueprintBuilder::TOR_PRESET;
+
+        if (($state['blueprint_preset'] ?? null) === $expectedPreset) {
+            return false;
+        }
+
         $serialized = json_encode($state);
         if (is_string($serialized) && str_contains($serialized, 'cotc-official-template')) {
             return true;
         }
-        if (! empty($state['schemas'])) {
-            return false;
-        }
-        if ($template->engine !== DocumentTemplate::ENGINE_PDFME) {
+
+        // Upgrade untouched or older system-generated baselines without overwriting manual admin customizations
+        if ((int) $template->draft_revision === 1 && $template->versions()->count() <= 2) {
             return true;
         }
 
-        return ! collect($state['elements'] ?? [])->contains(fn ($el) => ! empty($el['fontName']));
+        if ($template->document_kind === DocumentTemplate::KIND_COTC
+            && is_string($serialized)
+            && str_contains($serialized, 'This certificate is proudly presented to')
+            && str_contains($serialized, 'TESDA-Accredited Caregiving Training & Assessment Institution')) {
+            return true;
+        }
+
+        if ($template->document_kind === DocumentTemplate::KIND_TOR
+            && is_string($serialized)
+            && str_contains($serialized, '"name":"competencies_table"')
+            && ! str_contains($serialized, '"name":"box_marks"')) {
+            return true;
+        }
+
+        return false;
     }
 
     private function upgradeBaselineTemplate(DocumentTemplate $template, array $state, string $changelog): void

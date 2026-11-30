@@ -29,6 +29,9 @@ class PlaceholderRegistry
             'program_code' => ['token' => '{{program_code}}', 'label' => 'Program Code', 'type' => 'text', 'applicable_kinds' => ['cotc', 'tor', 'soa', 'general'], 'sample_value' => 'CG-NCII', 'description' => 'Official qualification / program code'],
             'course_hours' => ['token' => '{{course_hours}}', 'label' => 'Training Hours', 'type' => 'text', 'applicable_kinds' => ['cotc', 'tor', 'general'], 'sample_value' => (string) config('official_documents.organization.course_hours', 786), 'description' => 'Total accredited training hours'],
             'organization_address' => ['token' => '{{organization_address}}', 'label' => 'Organization Address', 'type' => 'text', 'applicable_kinds' => ['cotc', 'tor', 'soa', 'general'], 'sample_value' => (string) config('official_documents.organization.address', 'San Isidro Poblacion, Pili, Camarines Sur'), 'description' => 'Official center address'],
+            'organization_phone' => ['token' => '{{organization_phone}}', 'label' => 'Organization Contact Number', 'type' => 'text', 'applicable_kinds' => ['cotc', 'tor', 'soa', 'general'], 'sample_value' => (string) config('official_documents.organization.phone', '+63 912 345 6789'), 'description' => 'Official center telephone / mobile number'],
+            'tor_title' => ['token' => '{{tor_title}}', 'label' => 'Transcript Heading', 'type' => 'text', 'applicable_kinds' => ['tor'], 'sample_value' => PublicSiteSetting::torTitle(), 'description' => 'Official transcript document title'],
+            'competencies_list' => ['token' => '{{competencies_list}}', 'label' => 'Units of Competencies List', 'type' => 'text', 'applicable_kinds' => ['cotc', 'general'], 'sample_value' => self::caregivingNcIiCompetenciesText(), 'description' => 'Formatted Basic, Common, and Core Units of Competencies for the certificate sidebar'],
             'completion_line' => ['token' => '{{completion_line}}', 'label' => 'Completion sentence', 'type' => 'text', 'applicable_kinds' => ['cotc', 'tor', 'soa', 'general'], 'sample_value' => 'Given this 28th of August, 2026 at Mission Care Training Center', 'description' => 'Saved record value'],
             'soa_ledger' => ['token' => '{{soa_ledger}}', 'label' => 'Payment ledger with balance', 'type' => 'table', 'applicable_kinds' => ['soa'], 'sample_value' => [], 'description' => 'Verified payments and running balance'],
             'tor_competencies' => ['token' => '{{tor_competencies}}', 'label' => 'Competencies and grades', 'type' => 'table', 'applicable_kinds' => ['tor'], 'sample_value' => [], 'description' => 'Saved competency records'],
@@ -254,42 +257,19 @@ class PlaceholderRegistry
 
         // Add table repeaters
         if ($documentKind === 'tor') {
+            $payload['certificate_number'] = 'MCARE-TOR-2026-00042-V1';
             $payload['tor_competencies'] = [
-                [
-                    'code' => 'HCS323301',
-                    'title' => 'Provide Care and Support to Infants and Toddlers',
-                    'hours' => '120',
-                    'grade' => '1.30',
-                    'status' => 'COMPETENT',
-                ],
-                [
-                    'code' => 'HCS323302',
-                    'title' => 'Provide Care and Support to Children',
-                    'hours' => '120',
-                    'grade' => '1.50',
-                    'status' => 'COMPETENT',
-                ],
-                [
-                    'code' => 'HCS323303',
-                    'title' => 'Foster Physical, Social and Intellectual Development of Children',
-                    'hours' => '100',
-                    'grade' => '1.20',
-                    'status' => 'COMPETENT',
-                ],
-                [
-                    'code' => 'HCS323304',
-                    'title' => 'Provide Care and Support to Elderly',
-                    'hours' => '140',
-                    'grade' => '1.40',
-                    'status' => 'COMPETENT',
-                ],
-                [
-                    'code' => 'HCS323305',
-                    'title' => 'Provide Care and Support to People with Special Needs',
-                    'hours' => '130',
-                    'grade' => '1.60',
-                    'status' => 'COMPETENT',
-                ],
+                ['code' => 'HCS323301', 'title' => 'Provide Care and Support to Infants and Toddlers', 'hours' => '120', 'grade' => '1.25', 'status' => 'COMPETENT'],
+                ['code' => 'HCS323302', 'title' => 'Provide Care and Support to Children', 'hours' => '120', 'grade' => '1.25', 'status' => 'COMPETENT'],
+                ['code' => 'HCS323303', 'title' => 'Foster Social, Intellectual, Creative and Emotional Development of Children', 'hours' => '80', 'grade' => '1.50', 'status' => 'COMPETENT'],
+                ['code' => 'HCS323304', 'title' => 'Foster Physical Development of Children', 'hours' => '60', 'grade' => '1.25', 'status' => 'COMPETENT'],
+                ['code' => 'HCS323305', 'title' => 'Provide Care and Support to Elderly', 'hours' => '100', 'grade' => '1.25', 'status' => 'COMPETENT'],
+                ['code' => 'HCS323306', 'title' => 'Provide Care and Support to People with Special Needs', 'hours' => '80', 'grade' => '1.25', 'status' => 'COMPETENT'],
+                ['code' => 'HCS323307', 'title' => 'Maintain a Healthy and Safe Environment', 'hours' => '40', 'grade' => '1.25', 'status' => 'COMPETENT'],
+                ['code' => 'HCS323308', 'title' => 'Respond to Emergency', 'hours' => '40', 'grade' => '1.25', 'status' => 'COMPETENT'],
+                ['code' => 'HCS323309', 'title' => 'Clean Living Room, Dining Room, Bedrooms, Toilet and Bathroom', 'hours' => '46', 'grade' => '1.50', 'status' => 'COMPETENT'],
+                ['code' => 'HCS323310', 'title' => 'Wash and Iron Clothes, Linen and Fabric', 'hours' => '50', 'grade' => '1.25', 'status' => 'COMPETENT'],
+                ['code' => 'HCS323311', 'title' => 'Prepare Hot and Cold Meals', 'hours' => '50', 'grade' => '1.25', 'status' => 'COMPETENT'],
             ];
         }
 
@@ -348,6 +328,7 @@ class PlaceholderRegistry
         $registrarName = $publicSettings->registrarName() ?: (string) ($organization['registrar_name'] ?? 'Salvacion A. Collao');
         $orgName = (string) ($organization['name'] ?? 'Mission Care Training Center');
         $orgAddress = (string) ($organization['address'] ?? 'San Isidro Poblacion, Pili, Camarines Sur');
+        $orgPhone = (string) ($organization['phone'] ?? '+63 912 345 6789');
         $courseHours = (string) ($organization['course_hours'] ?? 786);
 
         $traineeFullName = trim(mb_strtoupper(
@@ -396,6 +377,9 @@ class PlaceholderRegistry
             'program_code' => $programCode,
             'course_hours' => $courseHours,
             'organization_address' => $orgAddress,
+            'organization_phone' => $orgPhone,
+            'tor_title' => PublicSiteSetting::torTitle(),
+            'competencies_list' => self::caregivingNcIiCompetenciesText(),
             'completion_line' => 'Given this '.($completionDate instanceof Carbon ? $completionDate->format('jS \o\f F, Y') : $formattedDate).' at '.$orgName,
             'trainee_name' => $traineeFullName,
             'training_program' => $programName,
@@ -467,7 +451,7 @@ class PlaceholderRegistry
         // Specific data for TOR
         if ($documentKind === 'tor') {
             $records = $application->competencyRecords
-                ->filter(fn ($r) => $r->unit && $r->unit->is_tor_included && $r->unit->category === 'core' && $r->tor_grade !== null)
+                ->filter(fn ($r) => $r->unit && $r->unit->is_tor_included)
                 ->sortBy(fn ($r) => $r->unit->sort_order ?? $r->unit->id);
 
             $torRows = [];
@@ -476,13 +460,51 @@ class PlaceholderRegistry
                     'code' => $r->unit->code,
                     'title' => $r->unit->title,
                     'hours' => $r->unit->estimated_hours === null ? '' : (string) $r->unit->estimated_hours,
-                    'grade' => number_format((float) $r->tor_grade, 2),
-                    'status' => strtoupper((string) ($r->status ?: 'COMPETENT')),
+                    'grade' => $r->tor_grade !== null ? number_format((float) $r->tor_grade, 2) : '-',
+                    'status' => $r->status === 'competent' ? 'COMPETENT' : 'NOT YET COMPETENT',
                 ];
             }
             $payload['tor_competencies'] = $torRows;
         }
 
         return $payload;
+    }
+
+    /**
+     * Exact Basic, Common, and Core Units of Competencies list from the official Caregiving NC II COTC paper.
+     */
+    public static function caregivingNcIiCompetenciesText(): string
+    {
+        return implode("\n", [
+            'BASIC COMPETENCIES:',
+            '• Participate in workplace communication',
+            '• Work in a team environment',
+            '• Solve and address general workplace problem',
+            '• Develop Career and Life decisions',
+            '• Contribute to workplace innovation',
+            '• Present relevant information',
+            '• Practice occupational health and safety, health policies and procedures',
+            '• Exercise efficient and effective sustainable practices in the workplace',
+            '• Practice entrepreneurial skills in the workplace',
+            '',
+            'COMMON COMPETENCIES:',
+            '• Implement and monitor infection control policies and procedures',
+            '• Respond effectively to difficult/challenging behavior',
+            '• Apply Basic First Aid',
+            '• Maintain high standard of patients services',
+            '',
+            'CORE COMPETENCIES:',
+            '• Provide care and support to infants/toddlers',
+            '• Provide care and support to children',
+            '• Foster social, intellectual, creative and emotional development of children',
+            '• Foster Physical development of Children',
+            '• Provide care and services to elderly',
+            '• Provide care and support to people with special needs',
+            '• Maintain a healthy and safe environment',
+            '• Respond to emergency',
+            '• Clean living room, dining room, bedrooms, toilet and bathroom',
+            '• Wash and Iron clothes, linen and fabric',
+            '• Prepare hot cold meals',
+        ]);
     }
 }

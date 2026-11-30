@@ -1,6 +1,6 @@
 import { PDFDocument } from 'pdf-lib';
 import { text, image, signature, table, barcodes, line, rectangle, ellipse, svg } from '@pdfme/schemas';
-import { normalizeStudioSchema, studioTables, tableBinding } from './tables.js';
+import { normalizeStudioSchema, studioTables, tableBinding, tableColumnKeys } from './tables.js';
 import { getBrowserPdfmeFonts } from './fonts.js';
 
 export const PDFME_PLUGINS = {
@@ -323,7 +323,7 @@ export async function renderPdfmeTemplateToBytes({ templateState = {}, designerT
 
             if (field.type === 'table' && Array.isArray(val)) {
                 if (val.length > 0 && typeof val[0] === 'object' && !Array.isArray(val[0])) {
-                    const keys = studioTables[tableBinding(field)]?.keys || Object.keys(val[0]);
+                    const keys = tableColumnKeys(field) || studioTables[tableBinding(field)]?.keys || Object.keys(val[0]);
                     val = JSON.stringify(val.map(row => keys.map(k => String(row[k] ?? ''))));
                 } else {
                     val = JSON.stringify(val);

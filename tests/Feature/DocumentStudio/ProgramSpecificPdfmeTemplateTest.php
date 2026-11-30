@@ -56,13 +56,15 @@ class ProgramSpecificPdfmeTemplateTest extends TestCase
         $this->assertSame(DocumentTemplate::ENGINE_PDFME, $nc2Cotc->engine);
         $this->assertNotNull($nc2Cotc->activeVersion);
 
-        // Verify native PDFme schemas on NC II COTC: clean border + dynamic fields + logo, no qr_code
+        // Verify native PDFme schemas on NC II COTC: authentic original MCARE layout + logos + competencies, no qr_code
         $state = $nc2Cotc->draft_state;
         $schemas = $state['schemas'][0] ?? [];
         $schemaNames = array_column($schemas, 'name');
-        $this->assertContains('release_date', $schemaNames);
-        $this->assertContains('certificate_title', $schemaNames);
+        $this->assertContains('cotc_title_line_1', $schemaNames);
+        $this->assertContains('cotc_title_line_2', $schemaNames);
         $this->assertContains('trainee_name', $schemaNames);
+        $this->assertContains('completion_line', $schemaNames);
+        $this->assertContains('competencies_body', $schemaNames);
         $this->assertNotContains('qr_code', $schemaNames, 'COTC default must omit QR code');
 
         // Check NC III COTC
@@ -126,9 +128,10 @@ class ProgramSpecificPdfmeTemplateTest extends TestCase
         $nc2Fonts = collect($nc2Cotc->draft_state['schemas'][0] ?? [])->pluck('fontName', 'name');
         $nc3Fonts = collect($nc3Cotc->draft_state['schemas'][0] ?? [])->pluck('fontName', 'name');
 
-        $this->assertSame('PlayfairDisplay-Bold', $nc2Fonts->get('trainee_name'));
-        $this->assertSame('Cinzel-Bold', $nc2Fonts->get('training_program'));
-        $this->assertSame('GreatVibes', $nc3Fonts->get('trainee_name'));
+        $this->assertSame('UnifrakturMaguntia', $nc2Fonts->get('cotc_title_line_1'));
+        $this->assertSame('LibreBaskerville-Bold', $nc2Fonts->get('trainee_name'));
+        $this->assertSame('PinyonScript', $nc2Fonts->get('training_program'));
+        $this->assertSame('LibreBaskerville-Bold', $nc3Fonts->get('trainee_name'));
 
         // Save custom pdfme schemas with certificate fontName and verify persistence
         $customState = [
@@ -240,7 +243,7 @@ class ProgramSpecificPdfmeTemplateTest extends TestCase
         $this->service->ensureDefaultTemplates();
         $legacyCotc->refresh();
         $this->assertSame(DocumentTemplate::ENGINE_PDFME, $legacyCotc->engine);
-        $this->assertSame('PlayfairDisplay-Bold', collect($legacyCotc->draft_state['schemas'][0] ?? [])->pluck('fontName', 'name')->get('trainee_name'));
+        $this->assertSame('LibreBaskerville-Bold', collect($legacyCotc->draft_state['schemas'][0] ?? [])->pluck('fontName', 'name')->get('trainee_name'));
 
         // Verify POST save fallback works in addition to PATCH
         $this->actingAs($this->admin)
