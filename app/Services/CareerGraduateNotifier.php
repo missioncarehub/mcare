@@ -146,6 +146,7 @@ class CareerGraduateNotifier
                             ->where('learning_status', EnrollmentApplication::LEARNING_GRADUATED);
                     });
             })
+            ->whereDoesntHave('enrollmentApplication', fn ($enrollment) => $enrollment->whereNotNull('archived_at'))
             ->when($seniorsOnly, function ($query) {
                 $query->whereHas('alumniProfile', function ($profile) {
                     $profile->where('rank', AlumniProfile::RANK_SENIOR);

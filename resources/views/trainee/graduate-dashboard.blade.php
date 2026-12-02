@@ -10,6 +10,30 @@
         </div>
     </header>
 
+    @if (($pendingCertificateCount ?? 0) > 0)
+        <div class="flex flex-col gap-3 rounded-xl border border-sky-200 bg-sky-50 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+                <p class="text-sm font-bold text-sky-950">Placement certificate action required</p>
+                <p class="mt-0.5 text-sm text-sky-900/80">You have {{ $pendingCertificateCount }} approved {{ str('placement')->plural($pendingCertificateCount) }} awaiting a placement certificate upload.</p>
+            </div>
+            <a href="{{ route('trainee.achievements') }}" class="primary-action shrink-0 text-sm">Upload certificate →</a>
+        </div>
+    @endif
+
+    @if (isset($alumniProfile) && $alumniProfile)
+        <section class="dashboard-panel flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between" aria-label="Duty availability">
+            <div>
+                <p class="dashboard-section-kicker">Caregiver availability</p>
+                <p class="mt-1 text-lg font-black text-slate-950">{{ $alumniProfile->is_available_for_duty ? 'Available for Duty' : 'Currently unavailable' }}</p>
+                <p class="mt-0.5 text-xs text-slate-500">{{ $alumniProfile->availability_updated_at ? 'Updated '.$alumniProfile->availability_updated_at->diffForHumans() : 'Toggle to let MCARE know you are ready for placement.' }}</p>
+            </div>
+            @include('trainee.partials.career-availability-toggle', [
+                'action' => route('trainee.career-hub.availability'),
+                'alumniProfile' => $alumniProfile,
+            ])
+        </section>
+    @endif
+
     <div class="grid grid-cols-2 gap-3 xl:grid-cols-3" data-trainee-stat-cards>
         <article class="dashboard-panel flex items-start justify-between gap-3" data-trainee-stat-card>
             <div class="min-w-0" data-trainee-stat-body>
@@ -51,7 +75,7 @@
             <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"><h2 id="graduate-jobs-title" class="text-xl font-black text-slate-950">Latest opportunities</h2><a href="{{ route('trainee.career-hub') }}" class="text-sm font-bold text-purple-700">View all</a></div>
             <div class="mt-4 space-y-3">
                 @forelse($careerJobs as $job)
-                    <div class="rounded-xl border border-slate-100 bg-slate-50 p-4"><p class="font-bold text-slate-950">{{ $job->listingTitle() }}</p><p class="mt-1 text-sm text-slate-600">{{ $job->estimated_salary ?: 'Salary not listed' }} · Start {{ $job->estimated_start_date->format('M d, Y') }}</p></div>
+                    <a href="{{ route('trainee.career-hub.apply-form', $job) }}" class="block rounded-xl border border-slate-100 bg-slate-50 p-4 transition hover:border-purple-200 hover:bg-purple-50/40"><p class="font-bold text-slate-950">{{ $job->listingTitle() }}</p><p class="mt-1 text-sm text-slate-600">{{ $job->estimated_salary ?: 'Salary not listed' }} · Start {{ $job->estimated_start_date->format('M d, Y') }}</p></a>
                 @empty
                     <p class="text-sm leading-6 text-slate-500">No open careers yet.</p>
                 @endforelse

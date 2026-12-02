@@ -256,16 +256,19 @@ class User extends Authenticatable implements MustVerifyEmailContract
 
     public function isGraduate(): bool
     {
-        if ($this->trainee_status === EnrollmentApplication::LEARNING_GRADUATED) {
-            return true;
-        }
-
         $application = $this->relationLoaded('enrollmentApplication')
             ? $this->enrollmentApplication
             : $this->enrollmentApplication()->first();
 
+        if ($application?->archived_at !== null) {
+            return false;
+        }
+
+        if ($this->trainee_status === EnrollmentApplication::LEARNING_GRADUATED) {
+            return true;
+        }
+
         return $application?->status === EnrollmentApplication::STATUS_APPROVED
-            && $application->archived_at === null
             && $application->learning_status === EnrollmentApplication::LEARNING_GRADUATED;
     }
 

@@ -624,7 +624,8 @@ class DocumentStudioController extends Controller
     ): RedirectResponse {
         $this->authorize('activate', $template);
 
-        $this->studioService->activateVersion($template, $version, $request->user());
+        $activated = $this->studioService->activateVersion($template, $version, $request->user());
+        $this->forgetPreviewCache($activated);
 
         return back()->with('saved', sprintf('Version %d is now the active version for this template.', $version->version_number));
     }

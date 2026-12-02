@@ -40,6 +40,8 @@ class DoNotStoreAsPreviousUrl
             'trainee/modules/*/content',
             'trainee/modules/*/download',
             'trainee/modules/*/supplementary/*',
+            'trainee/applications/*/credential/*',
+            'trainee/achievements/*/certificate',
         ]);
     }
 }

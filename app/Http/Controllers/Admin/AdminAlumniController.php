@@ -16,6 +16,7 @@ class AdminAlumniController extends Controller
     {
         $search = trim((string) $request->query('search', ''));
         $availability = (string) $request->query('availability', '');
+        $rank = (string) $request->query('rank', '');
 
         $baseQuery = $this->graduateQuery();
 
@@ -47,6 +48,11 @@ class AdminAlumniController extends Controller
                 $inner->whereDoesntHave('alumniProfile')
                     ->orWhereHas('alumniProfile', fn ($profile) => $profile->where('is_available_for_duty', false));
             }))
+            ->when($rank === AlumniProfile::RANK_SENIOR, fn ($query) => $query->whereHas('alumniProfile', fn ($profile) => $profile->where('rank', AlumniProfile::RANK_SENIOR)))
+            ->when($rank === AlumniProfile::RANK_JUNIOR, fn ($query) => $query->where(function ($inner) {
+                $inner->whereDoesntHave('alumniProfile')
+                    ->orWhereHas('alumniProfile', fn ($profile) => $profile->where('rank', '!=', AlumniProfile::RANK_SENIOR));
+            }))
             ->orderBy('name')
             ->paginate(20)
             ->withQueryString();
@@ -55,6 +61,7 @@ class AdminAlumniController extends Controller
             'alumni' => $alumni,
             'search' => $search,
             'availability' => $availability,
+            'rank' => $rank,
             'stats' => $stats,
         ]);
     }
@@ -86,16 +93,19 @@ class AdminAlumniController extends Controller
 
     private function graduateQuery()
     {
-        return User::query()->where(function ($query) {
-            $query->where('trainee_status', EnrollmentApplication::LEARNING_GRADUATED)
-                ->orWhereHas('enrollmentApplication', fn ($enrollment) => $this->graduateScope($enrollment));
-        });
+        return User::query()
+            ->where(function ($query) {
+                $query->where('trainee_status', EnrollmentApplication::LEARNING_GRADUATED)
+                    ->orWhereHas('enrollmentApplication', fn ($enrollment) => $this->graduateScope($enrollment));
+            })
+            ->whereDoesntHave('enrollmentApplication', fn ($enrollment) => $enrollment->whereNotNull('archived_at'));
     }
 
     private function graduateScope($query)
     {
         return $query
             ->where('status', EnrollmentApplication::STATUS_APPROVED)
+            ->whereNull('archived_at')
             ->where('learning_status', EnrollmentApplication::LEARNING_GRADUATED);
     }
 }

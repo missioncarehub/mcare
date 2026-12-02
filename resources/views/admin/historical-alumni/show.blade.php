@@ -84,6 +84,7 @@
                         <a class="secondary-action text-xs" href="{{ route('admin.historical-alumni.evidence', [$claim, 'page' => 1, 'disposition' => 'attachment']) }}">Download</a>
                         @if ($claim->evidence_document_page_2_path)
                             <a class="secondary-action text-xs" target="_blank" rel="noopener" href="{{ route('admin.historical-alumni.evidence', [$claim, 'page' => 2]) }}">View page 2</a>
+                            <a class="secondary-action text-xs" href="{{ route('admin.historical-alumni.evidence', [$claim, 'page' => 2, 'disposition' => 'attachment']) }}">Download page 2</a>
                         @endif
                     </div>
                 @else

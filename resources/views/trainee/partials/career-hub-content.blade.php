@@ -47,8 +47,32 @@
 <section aria-labelledby="career-board-title">
     <div class="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
         <div><p class="dashboard-section-kicker">Open careers</p><h2 id="career-board-title" class="mt-1 text-2xl font-black text-slate-950">Career opportunities</h2></div>
-        <span class="text-sm font-semibold text-slate-500">{{ $jobs->total() }} available</span>
+        <span class="text-sm font-semibold text-slate-500">{{ $openJobsCount ?? $jobs->total() }} available</span>
     </div>
+
+    @unless ($isAdminPreview ?? false)
+        <form method="GET" action="{{ route('trainee.career-hub') }}" class="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_12rem_auto] sm:items-end">
+            <div>
+                <label for="career-hub-search" class="form-label">Search opportunities</label>
+                <input id="career-hub-search" name="search" type="search" value="{{ $search ?? '' }}" placeholder="Title, salary, or care requirements" class="form-field">
+            </div>
+            <div>
+                <label for="career-hub-mobility" class="form-label">Mobility status</label>
+                <select id="career-hub-mobility" name="mobility" class="form-field">
+                    <option value="">All mobility levels</option>
+                    @foreach (($mobilityStatuses ?? \App\Models\CareerOpportunity::mobilityStatuses()) as $value => $label)
+                        <option value="{{ $value }}" @selected(($mobility ?? '') === $value)>{{ $label }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="flex gap-2">
+                <button type="submit" class="secondary-action">Filter</button>
+                @if (($search ?? '') !== '' || ($mobility ?? '') !== '')
+                    <a href="{{ route('trainee.career-hub') }}" class="secondary-action">Clear</a>
+                @endif
+            </div>
+        </form>
+    @endunless
 
     <div class="mt-5 grid gap-4 lg:grid-cols-2">
         @forelse ($jobs as $job)

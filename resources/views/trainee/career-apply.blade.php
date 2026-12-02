@@ -136,13 +136,19 @@
                     const li = document.createElement('li');
                     li.className = 'flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2';
 
-                    const icon = file.type === 'application/pdf' ? 'PDF' : 'IMG';
-                    const size = (file.size / 1024 / 1024).toFixed(2);
+                    const badge = document.createElement('span');
+                    badge.className = 'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded bg-purple-100 text-[10px] font-black text-purple-700';
+                    badge.textContent = file.type === 'application/pdf' ? 'PDF' : 'IMG';
 
-                    li.innerHTML =
-                        '<span class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded bg-purple-100 text-[10px] font-black text-purple-700">' + icon + '</span>' +
-                        '<span class="min-w-0 flex-1 truncate font-semibold text-slate-700">' + file.name + '</span>' +
-                        '<span class="text-xs text-slate-400">' + size + ' MB</span>';
+                    const nameEl = document.createElement('span');
+                    nameEl.className = 'min-w-0 flex-1 truncate font-semibold text-slate-700';
+                    nameEl.textContent = file.name;
+
+                    const sizeEl = document.createElement('span');
+                    sizeEl.className = 'text-xs text-slate-400';
+                    sizeEl.textContent = (file.size / 1024 / 1024).toFixed(2) + ' MB';
+
+                    li.append(badge, nameEl, sizeEl);
                     list.appendChild(li);
                 });
 

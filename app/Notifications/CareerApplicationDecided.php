@@ -5,15 +5,21 @@ namespace App\Notifications;
 use App\Enums\NotificationCategory;
 use App\Models\CareerInquiry;
 use App\Support\Notifications\NotificationPayload;
+use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
-class CareerApplicationDecided extends Notification
+class CareerApplicationDecided extends Notification implements ShouldQueue
 {
+    use Queueable;
+
     public function __construct(
         public CareerInquiry $inquiry,
         public string $decision,
-    ) {}
+    ) {
+        $this->onQueue('mail');
+    }
 
     /** @return list<string> */
     public function via(object $notifiable): array

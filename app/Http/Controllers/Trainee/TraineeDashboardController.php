@@ -151,8 +151,8 @@ class TraineeDashboardController extends Controller
                     return [
                         'date_key' => $startsAt->toDateString(),
                         'period' => 'CAREER',
-                        'calendar_title' => 'Caregiving opportunity',
-                        'title' => 'Caregiving opportunity',
+                        'calendar_title' => $opportunity->listingTitle(),
+                        'title' => $opportunity->listingTitle(),
                         'time' => 'Start',
                         'time_range' => 'Estimated start date',
                         'starts_at' => $startsAt,
@@ -778,11 +778,13 @@ class TraineeDashboardController extends Controller
         $classworkAccess = $isGraduate
             ? collect()
             : $this->classworkSequence()->accessByModule($application, $modules);
-        $progressByModule = ModuleProgress::query()
-            ->where('enrollment_application_id', $application->id)
-            ->whereIn('training_module_id', $modules->pluck('id'))
-            ->get()
-            ->keyBy('training_module_id');
+        $progressByModule = $isGraduate
+            ? collect()
+            : ModuleProgress::query()
+                ->where('enrollment_application_id', $application->id)
+                ->whereIn('training_module_id', $modules->pluck('id'))
+                ->get()
+                ->keyBy('training_module_id');
         $assessedModules = $modules->filter->requiresEvaluation();
         $progressPercent = $assessedModules->isEmpty()
             ? 0
@@ -801,6 +803,17 @@ class TraineeDashboardController extends Controller
                 ->take(3)
                 ->get(),
             'evaluatedGradeCount' => $this->evaluatedGradesFor($application)->count(),
+            'pendingCertificateCount' => \App\Models\CareerInquiry::query()
+                ->where('user_id', $request->user()->id)
+                ->where('status', \App\Models\CareerInquiry::STATUS_APPROVED)
+                ->where(function ($query): void {
+                    $query->whereNull('certificate_status')
+                        ->orWhereIn('certificate_status', [
+                            \App\Models\CareerInquiry::CERT_AWAITING_UPLOAD,
+                            \App\Models\CareerInquiry::CERT_REJECTED,
+                        ]);
+                })
+                ->count(),
         ] : [];
 
         return view($view, array_merge([
@@ -809,12 +822,14 @@ class TraineeDashboardController extends Controller
             'modules' => $modules,
             'classworkAccess' => $classworkAccess,
             'progressByModule' => $progressByModule,
-            'announcements' => $this->visibleAnnouncementsFor($application)
-                ->with(['batch', 'trainer'])
-                ->orderByDesc('is_pinned')
-                ->latest('posted_at')
-                ->take(5)
-                ->get(),
+            'announcements' => $isGraduate
+                ? collect()
+                : $this->visibleAnnouncementsFor($application)
+                    ->with(['batch', 'trainer'])
+                    ->orderByDesc('is_pinned')
+                    ->latest('posted_at')
+                    ->take(5)
+                    ->get(),
             'stats' => [
                 'progress' => $progressPercent,
                 'modules' => $modules->count(),

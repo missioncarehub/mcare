@@ -417,8 +417,10 @@ document.addEventListener('DOMContentLoaded', () => {
             `Start: ${startField?.value ? formatCareerSmsDate(startField.value) : 'TBA'}`,
         ];
 
+        const portalUrl = form.querySelector('[data-career-sms-preview]')?.dataset?.careerPortalUrl || 'https://mcarehub.com';
+
         if (care.length) parts.push(`Patient: ${care.join(', ')}`);
-        parts.push('Please open the MCARE Career Hub for details: https://mcarehub.com');
+        parts.push(`Please open the MCARE Career Hub for details: ${portalUrl}`);
 
         return parts.join('. ');
     };
@@ -426,19 +428,44 @@ document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('[data-career-sms-form]').forEach((form) => {
         const preview = form.querySelector('[data-career-sms-preview-text]');
         const count = form.querySelector('[data-career-sms-preview-count]');
+        const segmentsEl = form.querySelector('[data-career-sms-preview-segments]');
+        const immediateCheckbox = form.querySelector('input[name="sms_send_immediately"]');
+        const scheduleInput = form.querySelector('input[name="sms_scheduled_at"]');
         if (! preview) return;
+
+        const syncSmsScheduleState = () => {
+            if (! immediateCheckbox || ! scheduleInput) return;
+            scheduleInput.disabled = immediateCheckbox.checked;
+            if (immediateCheckbox.checked) {
+                scheduleInput.value = '';
+            }
+        };
 
         const refreshCareerSmsPreview = () => {
             const message = careerSmsMessageFromForm(form);
             preview.textContent = message;
             if (count) count.textContent = String(message.length);
+            if (segmentsEl) {
+                // Non-ASCII symbols like ₱ trigger UCS-2 (70 chars/segment vs 160 GSM-7).
+                const isUnicode = /[^\x00-\x7F]/.test(message);
+                const singleLimit = isUnicode ? 70 : 160;
+                const multiLimit = isUnicode ? 67 : 153;
+                const segments = message.length <= singleLimit ? 1 : Math.ceil(message.length / multiLimit);
+                const credits = segments * (immediateCheckbox?.checked ? 2 : 1);
+                segmentsEl.textContent = `${segments} ${segments === 1 ? 'segment' : 'segments'}, ~${credits} ${credits === 1 ? 'credit' : 'credits'}/recipient${isUnicode ? ' · Unicode (use PHP instead of ₱ to save credits)' : ''}`;
+            }
         };
 
         form.querySelectorAll('[data-career-sms-field]').forEach((field) => {
             field.addEventListener('input', refreshCareerSmsPreview);
             field.addEventListener('change', refreshCareerSmsPreview);
         });
+        immediateCheckbox?.addEventListener('change', () => {
+            syncSmsScheduleState();
+            refreshCareerSmsPreview();
+        });
 
+        syncSmsScheduleState();
         refreshCareerSmsPreview();
     });
 

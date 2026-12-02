@@ -11,16 +11,19 @@ use App\Models\EnrollmentApplication;
 use App\Models\User;
 use App\Notifications\CareerApplicationDecided;
 use App\Notifications\CareerAwarded;
+use App\Notifications\CareerCertificateReturned;
 use App\Services\CareerGraduateNotifier;
 use App\Services\Notifications\NotificationHub;
 use App\Services\SemaphoreSmsService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\HeaderUtils;
 
 class AdminCareerHubController extends Controller
 {
@@ -28,35 +31,67 @@ class AdminCareerHubController extends Controller
         private readonly CareerGraduateNotifier $graduateNotifier,
     ) {}
 
-    public function index(): View
+    public function index(Request $request): View
     {
+        $jobSearch = trim((string) $request->query('job_search', ''));
+        $jobStatus = trim((string) $request->query('job_status', ''));
+        $inquirySearch = trim((string) $request->query('inquiry_search', ''));
+        $inquiryStatus = trim((string) $request->query('inquiry_status', ''));
+
+        $jobsQuery = CareerOpportunity::query()
+            ->with('creator')
+            ->withCount('inquiries')
+            ->when($jobSearch !== '', fn ($query) => $query->where(function ($inner) use ($jobSearch) {
+                $inner->where('title', 'like', '%'.$jobSearch.'%')
+                    ->orWhere('estimated_salary', 'like', '%'.$jobSearch.'%')
+                    ->orWhere('condition_summary', 'like', '%'.$jobSearch.'%');
+            }))
+            ->when($jobStatus === 'published', fn ($query) => $query->where('is_published', true))
+            ->when($jobStatus === 'draft', fn ($query) => $query->where('is_published', false))
+            ->latest('created_at');
+
+        $inquiriesQuery = CareerInquiry::query()
+            ->with(['graduate', 'opportunity', 'reviewer'])
+            ->when($inquirySearch !== '', fn ($query) => $query->where(function ($inner) use ($inquirySearch) {
+                $inner->where('name', 'like', '%'.$inquirySearch.'%')
+                    ->orWhere('email', 'like', '%'.$inquirySearch.'%')
+                    ->orWhere('contact_number', 'like', '%'.$inquirySearch.'%')
+                    ->orWhereHas('opportunity', fn ($opp) => $opp->where('title', 'like', '%'.$inquirySearch.'%'));
+            }))
+            ->when($inquiryStatus === 'cert_pending', fn ($query) => $query
+                ->where('status', CareerInquiry::STATUS_APPROVED)
+                ->where('certificate_status', CareerInquiry::CERT_PENDING_REVIEW))
+            ->when(array_key_exists($inquiryStatus, CareerInquiry::statuses()), fn ($query) => $query->where('status', $inquiryStatus))
+            ->latest();
+
         return view('admin.learning.alumni-jobs', [
             'alumniAccounts' => $this->graduateQuery()->count(),
-            'availableAlumni' => AlumniProfile::query()
-                ->where('is_available_for_duty', true)
-                ->whereHas('user.enrollmentApplication', fn ($query) => $this->graduateScope($query))
+            'availableAlumni' => $this->graduateQuery()
+                ->whereHas('alumniProfile', fn ($query) => $query->where('is_available_for_duty', true))
                 ->count(),
             'publishedJobs' => CareerOpportunity::query()->visibleToAlumni()->count(),
             'draftJobs' => CareerOpportunity::query()->where('is_published', false)->count(),
-            'jobs' => CareerOpportunity::query()
-                ->with('creator')
-                ->withCount('inquiries')
-                ->latest('created_at')
-                ->paginate(12),
-            'inquiries' => CareerInquiry::query()
-                ->with(['graduate', 'opportunity', 'reviewer'])
-                ->latest()
-                ->paginate(8, ['*'], 'inquiry_page'),
+            'jobs' => $jobsQuery->paginate(12)->withQueryString(),
+            'inquiries' => $inquiriesQuery->paginate(8, ['*'], 'inquiry_page')->withQueryString(),
             'pendingInquiryCount' => CareerInquiry::query()
                 ->where('status', CareerInquiry::STATUS_PENDING)
+                ->count(),
+            'pendingCertCount' => CareerInquiry::query()
+                ->where('status', CareerInquiry::STATUS_APPROVED)
+                ->where('certificate_status', CareerInquiry::CERT_PENDING_REVIEW)
                 ->count(),
             'inquiryStatuses' => CareerInquiry::statuses(),
             'alumniRoster' => $this->graduateQuery()
                 ->with('alumniProfile')
                 ->orderBy('name')
-                ->simplePaginate(10, ['*'], 'alumni_page'),
+                ->simplePaginate(10, ['*'], 'alumni_page')
+                ->withQueryString(),
             'patientGenders' => CareerOpportunity::patientGenders(),
             'mobilityStatuses' => CareerOpportunity::mobilityStatuses(),
+            'jobSearch' => $jobSearch,
+            'jobStatus' => $jobStatus,
+            'inquirySearch' => $inquirySearch,
+            'inquiryStatus' => $inquiryStatus,
         ]);
     }
 
@@ -104,7 +139,7 @@ class AdminCareerHubController extends Controller
 
     public function update(Request $request, CareerOpportunity $careerOpportunity): RedirectResponse
     {
-        $validated = $this->validatedPayload($request);
+        $validated = $this->validatedPayload($request, 'careerEdit', $careerOpportunity);
         $wasPublished = $careerOpportunity->is_published;
         $shouldPublish = $request->boolean('is_published');
 
@@ -142,9 +177,31 @@ class AdminCareerHubController extends Controller
         ));
     }
 
+    public function retrySms(Request $request, CareerOpportunity $careerOpportunity): RedirectResponse
+    {
+        abort_unless($careerOpportunity->canRetrySms(), 422);
+
+        $careerOpportunity->forceFill(['sms_last_error' => null])->save();
+        $sms = $this->graduateNotifier->sendDueSms($careerOpportunity->fresh());
+        $fresh = $careerOpportunity->fresh();
+
+        AdminActivityLog::record($request->user(), 'career.opportunity.sms_retried', $fresh, [
+            'delivered' => $sms['delivered'],
+            'sent' => $sms['sent'],
+            'error' => $fresh->sms_last_error,
+        ]);
+
+        return redirect()->route('admin.learning.alumni-jobs')
+            ->with('saved', trim('SMS retry completed. '.$this->smsFlash($fresh, $sms)));
+    }
+
     public function destroy(Request $request, CareerOpportunity $careerOpportunity): RedirectResponse
     {
         $label = $careerOpportunity->listingTitle();
+
+        $careerOpportunity->inquiries()->get()->each(function (CareerInquiry $inquiry): void {
+            $inquiry->deleteStoredFiles();
+        });
 
         AdminActivityLog::record($request->user(), 'career.opportunity.deleted', $careerOpportunity, [
             'title' => $label,
@@ -163,50 +220,128 @@ class AdminCareerHubController extends Controller
             'admin_notes' => ['nullable', 'string', 'max:1000', 'not_regex:/[<>]/u'],
         ]);
 
-        $previousStatus = $careerInquiry->status;
+        $filesToCleanup = [];
+        $notSelected = collect();
+        $filledOpening = false;
+        $rejectedNow = false;
 
-        $careerInquiry->fill([
-            'status' => $validated['status'],
-            'admin_notes' => $validated['admin_notes'] ?? null,
-        ]);
+        $careerInquiry = DB::transaction(function () use ($request, $careerInquiry, $validated, &$filesToCleanup, &$notSelected, &$filledOpening, &$rejectedNow): CareerInquiry {
+            $lockedInquiry = CareerInquiry::query()
+                ->with('opportunity')
+                ->lockForUpdate()
+                ->findOrFail($careerInquiry->id);
 
-        if ($validated['status'] === CareerInquiry::STATUS_PENDING) {
-            $careerInquiry->reviewed_at = null;
-            $careerInquiry->reviewed_by_id = null;
-            $careerInquiry->certificate_status = null;
-            $careerInquiry->placement_certificate = null;
-            $careerInquiry->certificate_admin_notes = null;
-            $careerInquiry->certificate_reviewed_at = null;
-            $careerInquiry->certificate_reviewed_by_id = null;
-        } else {
-            $careerInquiry->reviewed_at = $careerInquiry->reviewed_at ?: now();
-            $careerInquiry->reviewed_by_id = $request->user()->id;
+            $previousStatus = $lockedInquiry->status;
+            $filledOpening = $validated['status'] === CareerInquiry::STATUS_APPROVED
+                && $previousStatus !== CareerInquiry::STATUS_APPROVED;
+            $rejectedNow = $validated['status'] === CareerInquiry::STATUS_REJECTED
+                && $previousStatus !== CareerInquiry::STATUS_REJECTED;
 
-            if ($validated['status'] === CareerInquiry::STATUS_APPROVED && $previousStatus !== CareerInquiry::STATUS_APPROVED) {
-                $careerInquiry->certificate_status = CareerInquiry::CERT_AWAITING_UPLOAD;
-                $careerInquiry->placement_certificate = null;
-                $careerInquiry->certificate_admin_notes = null;
-                $careerInquiry->certificate_reviewed_at = null;
-                $careerInquiry->certificate_reviewed_by_id = null;
+            $lockedOpportunity = $lockedInquiry->career_opportunity_id
+                ? CareerOpportunity::query()->lockForUpdate()->find($lockedInquiry->career_opportunity_id)
+                : null;
+
+            if ($filledOpening && $lockedOpportunity) {
+                $alreadyApproved = CareerInquiry::query()
+                    ->where('career_opportunity_id', $lockedOpportunity->id)
+                    ->whereKeyNot($lockedInquiry->id)
+                    ->where('status', CareerInquiry::STATUS_APPROVED)
+                    ->exists();
+
+                if ($alreadyApproved) {
+                    throw (ValidationException::withMessages([
+                        'status' => 'Another applicant was already approved for this career opening.',
+                    ]))->redirectTo($this->reviewUrl($request));
+                }
             }
+
+            $lockedInquiry->fill([
+                'status' => $validated['status'],
+                'admin_notes' => $validated['admin_notes'] ?? null,
+            ]);
+
+            if ($validated['status'] === CareerInquiry::STATUS_PENDING) {
+                if (is_string($certPath = data_get($lockedInquiry->placement_certificate, 'path')) && $certPath !== '') {
+                    $filesToCleanup[] = $certPath;
+                }
+                $lockedInquiry->reviewed_at = null;
+                $lockedInquiry->reviewed_by_id = null;
+                $lockedInquiry->certificate_status = null;
+                $lockedInquiry->placement_certificate = null;
+                $lockedInquiry->certificate_admin_notes = null;
+                $lockedInquiry->certificate_reviewed_at = null;
+                $lockedInquiry->certificate_reviewed_by_id = null;
+            } else {
+                $lockedInquiry->reviewed_at = $lockedInquiry->reviewed_at ?: now();
+                $lockedInquiry->reviewed_by_id = $request->user()->id;
+
+                if ($filledOpening) {
+                    if (is_string($certPath = data_get($lockedInquiry->placement_certificate, 'path')) && $certPath !== '') {
+                        $filesToCleanup[] = $certPath;
+                    }
+                    $lockedInquiry->certificate_status = CareerInquiry::CERT_AWAITING_UPLOAD;
+                    $lockedInquiry->placement_certificate = null;
+                    $lockedInquiry->certificate_admin_notes = null;
+                    $lockedInquiry->certificate_reviewed_at = null;
+                    $lockedInquiry->certificate_reviewed_by_id = null;
+                }
+            }
+
+            $lockedInquiry->save();
+
+            if ($filledOpening && $lockedOpportunity) {
+                $others = CareerInquiry::query()
+                    ->where('career_opportunity_id', $lockedOpportunity->id)
+                    ->whereKeyNot($lockedInquiry->id)
+                    ->where('status', CareerInquiry::STATUS_PENDING)
+                    ->with(['graduate.enrollmentApplication', 'opportunity'])
+                    ->lockForUpdate()
+                    ->get();
+
+                foreach ($others as $other) {
+                    $note = trim((string) $other->admin_notes);
+                    $other->forceFill([
+                        'status' => CareerInquiry::STATUS_REJECTED,
+                        'admin_notes' => trim($note."\nNot selected. The opening was filled."),
+                        'reviewed_by_id' => $request->user()->id,
+                        'reviewed_at' => now(),
+                    ])->save();
+                }
+
+                if ($lockedOpportunity->is_published) {
+                    $lockedOpportunity->forceFill(['is_published' => false])->save();
+                }
+
+                $notSelected = $others;
+            }
+
+            return $lockedInquiry->fresh(['opportunity', 'graduate.enrollmentApplication']);
+        });
+
+        if ($filesToCleanup !== []) {
+            Storage::disk('local')->delete($filesToCleanup);
         }
-
-        $filledOpening = $validated['status'] === CareerInquiry::STATUS_APPROVED
-            && $previousStatus !== CareerInquiry::STATUS_APPROVED;
-
-        $careerInquiry->save();
-        $careerInquiry->loadMissing('opportunity');
 
         AdminActivityLog::record($request->user(), 'career.inquiry.updated', $careerInquiry, [
             'status' => $careerInquiry->status,
         ]);
 
         if ($filledOpening) {
-            $this->fillCareerOpening($careerInquiry, $request->user());
+            foreach ($notSelected as $other) {
+                $this->notifyCareerDecision($other, 'not_selected', $request->user());
+            }
+
+            $this->notifyCareerDecision($careerInquiry, 'approved', $request->user());
+
+            if ($careerInquiry->opportunity) {
+                AdminActivityLog::record($request->user(), 'admin.career_opening.filled', $careerInquiry->opportunity, [
+                    'approved_inquiry_id' => $careerInquiry->id,
+                    'not_selected' => $notSelected->pluck('id')->all(),
+                ]);
+            }
         }
 
-        if ($validated['status'] === CareerInquiry::STATUS_REJECTED
-            && $previousStatus !== CareerInquiry::STATUS_REJECTED) {
+        if ($rejectedNow) {
             $this->notifyCareerDecision($careerInquiry, 'rejected', $request->user());
         }
 
@@ -217,51 +352,15 @@ class AdminCareerHubController extends Controller
             ->with('saved', 'Application for '.$title.' was marked '.$decision.'.');
     }
 
-    private function fillCareerOpening(CareerInquiry $approved, User $admin): void
-    {
-        $opportunity = $approved->opportunity;
-        if (! $opportunity) {
-            return;
-        }
-
-        $others = CareerInquiry::query()
-            ->where('career_opportunity_id', $opportunity->id)
-            ->whereKeyNot($approved->id)
-            ->where('status', CareerInquiry::STATUS_PENDING)
-            ->with('graduate.enrollmentApplication')
-            ->get();
-
-        foreach ($others as $other) {
-            $note = trim((string) $other->admin_notes);
-            $other->forceFill([
-                'status' => CareerInquiry::STATUS_REJECTED,
-                'admin_notes' => trim($note."\nNot selected. The opening was filled."),
-                'reviewed_by_id' => $admin->id,
-                'reviewed_at' => now(),
-            ])->save();
-            $this->notifyCareerDecision($other, 'not_selected', $admin);
-        }
-
-        if ($opportunity->is_published) {
-            $opportunity->forceFill(['is_published' => false])->save();
-        }
-
-        $approved->loadMissing('graduate.enrollmentApplication');
-        $this->notifyCareerDecision($approved, 'approved', $admin);
-
-        AdminActivityLog::record($admin, 'admin.career_opening.filled', $opportunity, [
-            'approved_inquiry_id' => $approved->id,
-            'not_selected' => $others->pluck('id')->all(),
-        ]);
-    }
-
     private function notifyCareerDecision(CareerInquiry $inquiry, string $decision, User $admin): void
     {
         $graduate = $inquiry->graduate;
         $career = $inquiry->opportunity?->listingTitle() ?? 'the career';
-        $message = $decision === 'approved'
-            ? 'MCARE approved your application for '.$career.'. Upload your placement certificate in the Career Hub.'
-            : 'The opening for '.$career.' was filled. Your application was not selected.';
+        $message = match ($decision) {
+            'approved' => 'MCARE approved your application for '.$career.'. Upload your placement certificate in the Career Hub.',
+            'rejected' => 'Your MCARE Career Hub application for '.$career.' was not approved.',
+            default => 'The opening for '.$career.' was filled. Your application was not selected.',
+        };
 
         if ($graduate) {
             try {
@@ -293,6 +392,7 @@ class AdminCareerHubController extends Controller
             'opportunity_id' => $careerInquiry->career_opportunity_id,
         ]);
 
+        $careerInquiry->deleteStoredFiles();
         $careerInquiry->delete();
 
         return redirect($this->reviewUrl($request))->with('saved', 'Inquiry for '.$label.' was removed.');
@@ -304,10 +404,11 @@ class AdminCareerHubController extends Controller
         $path = data_get($file, 'path');
         abort_unless(is_string($path) && Storage::disk('local')->exists($path), 404);
 
-        $name = data_get($file, 'name', 'credential');
+        $name = preg_replace('/[^\x20-\x7E]/', '_', (string) data_get($file, 'name', 'credential')) ?: 'credential';
 
         return response()->file(Storage::disk('local')->path($path), [
-            'Content-Disposition' => 'inline; filename="'.$name.'"',
+            'Content-Disposition' => HeaderUtils::makeDisposition(HeaderUtils::DISPOSITION_INLINE, $name),
+            'Cache-Control' => 'private, no-store, max-age=0',
             'X-Content-Type-Options' => 'nosniff',
         ]);
     }
@@ -317,10 +418,11 @@ class AdminCareerHubController extends Controller
         $path = data_get($careerInquiry->placement_certificate, 'path');
         abort_unless(is_string($path) && Storage::disk('local')->exists($path), 404);
 
-        $name = data_get($careerInquiry->placement_certificate, 'name', 'placement-certificate');
+        $name = preg_replace('/[^\x20-\x7E]/', '_', (string) data_get($careerInquiry->placement_certificate, 'name', 'placement-certificate')) ?: 'placement-certificate';
 
         return response()->file(Storage::disk('local')->path($path), [
-            'Content-Disposition' => 'inline; filename="'.$name.'"',
+            'Content-Disposition' => HeaderUtils::makeDisposition(HeaderUtils::DISPOSITION_INLINE, $name),
+            'Cache-Control' => 'private, no-store, max-age=0',
             'X-Content-Type-Options' => 'nosniff',
         ]);
     }
@@ -352,8 +454,15 @@ class AdminCareerHubController extends Controller
 
         $awarded = $validated['certificate_status'] === CareerInquiry::CERT_APPROVED;
 
-        if ($awarded && $careerInquiry->graduate) {
-            app(NotificationHub::class)->send($careerInquiry->graduate, new CareerAwarded($careerInquiry));
+        if ($careerInquiry->graduate) {
+            try {
+                app(NotificationHub::class)->send(
+                    $careerInquiry->graduate,
+                    $awarded ? new CareerAwarded($careerInquiry) : new CareerCertificateReturned($careerInquiry),
+                );
+            } catch (\Throwable $exception) {
+                report($exception);
+            }
         }
 
         $message = $awarded
@@ -385,14 +494,19 @@ class AdminCareerHubController extends Controller
     }
 
     /** @return array<string, mixed> */
-    private function validatedPayload(Request $request, ?string $errorBag = null): array
+    private function validatedPayload(Request $request, ?string $errorBag = null, ?CareerOpportunity $existing = null): array
     {
         $safeText = ['not_regex:/[<>]/u'];
+        $existingDate = $existing?->estimated_start_date?->toDateString();
+        $dateRules = ['required', 'date'];
+        if (! $existing || $request->input('estimated_start_date') !== $existingDate) {
+            $dateRules[] = 'after_or_equal:today';
+        }
 
         $rules = [
             'title' => ['required', 'string', 'max:160', ...$safeText],
             'estimated_salary' => ['required', 'string', 'max:80', ...$safeText],
-            'estimated_start_date' => ['required', 'date', 'after_or_equal:today'],
+            'estimated_start_date' => $dateRules,
             'patient_gender' => ['required', Rule::in(array_keys(CareerOpportunity::patientGenders()))],
             'mobility_status' => ['required', Rule::in(array_keys(CareerOpportunity::mobilityStatuses()))],
             'patient_age' => ['nullable', 'integer', 'between:0,120', 'required_without_all:specific_contraptions,condition_summary'],
@@ -403,9 +517,15 @@ class AdminCareerHubController extends Controller
             'sms_scheduled_at' => ['nullable', 'date', 'after_or_equal:now'],
         ];
 
+        $messages = [
+            'patient_age.required_without_all' => 'Provide at least one care detail: patient age, specific contraptions, or condition summary.',
+            'specific_contraptions.required_without_all' => 'Provide at least one care detail: patient age, specific contraptions, or condition summary.',
+            'condition_summary.required_without_all' => 'Provide at least one care detail: patient age, specific contraptions, or condition summary.',
+        ];
+
         return $errorBag
-            ? $request->validateWithBag($errorBag, $rules)
-            : $request->validate($rules);
+            ? $request->validateWithBag($errorBag, $rules, $messages)
+            : $request->validate($rules, $messages);
     }
 
     /** @return array<string, string> */
@@ -513,16 +633,19 @@ class AdminCareerHubController extends Controller
 
     private function graduateQuery()
     {
-        return User::query()->where(function ($query) {
-            $query->where('trainee_status', EnrollmentApplication::LEARNING_GRADUATED)
-                ->orWhereHas('enrollmentApplication', fn ($enrollment) => $this->graduateScope($enrollment));
-        });
+        return User::query()
+            ->where(function ($query) {
+                $query->where('trainee_status', EnrollmentApplication::LEARNING_GRADUATED)
+                    ->orWhereHas('enrollmentApplication', fn ($enrollment) => $this->graduateScope($enrollment));
+            })
+            ->whereDoesntHave('enrollmentApplication', fn ($enrollment) => $enrollment->whereNotNull('archived_at'));
     }
 
     private function graduateScope($query)
     {
         return $query
             ->where('status', EnrollmentApplication::STATUS_APPROVED)
+            ->whereNull('archived_at')
             ->where('learning_status', EnrollmentApplication::LEARNING_GRADUATED);
     }
 }

@@ -723,6 +723,9 @@ Route::middleware('throttle:global-web')->group(function () {
                 Route::patch('/learning/alumni-jobs/{careerOpportunity}', [AdminCareerHubController::class, 'update'])
                     ->middleware(['permission:alumni.jobs.manage', 'throttle:sensitive-mutation'])
                     ->name('learning.alumni-jobs.update');
+                Route::post('/learning/alumni-jobs/{careerOpportunity}/retry-sms', [AdminCareerHubController::class, 'retrySms'])
+                    ->middleware(['permission:alumni.jobs.manage', 'throttle:sensitive-mutation'])
+                    ->name('learning.alumni-jobs.retry-sms');
                 Route::delete('/learning/alumni-jobs/{careerOpportunity}', [AdminCareerHubController::class, 'destroy'])
                     ->middleware(['permission:alumni.jobs.manage', 'throttle:sensitive-mutation'])
                     ->name('learning.alumni-jobs.destroy');
@@ -765,6 +768,9 @@ Route::middleware('throttle:global-web')->group(function () {
                 Route::get('/alumni/{user}', [AdminAlumniController::class, 'show'])
                     ->middleware('permission:accounts.manage')
                     ->name('alumni.show');
+                Route::patch('/alumni/{user}/standing', [AdminHistoricalAlumniClaimController::class, 'updateStanding'])
+                    ->middleware(['permission:accounts.manage', 'throttle:sensitive-mutation'])
+                    ->name('alumni.standing.update');
                 Route::patch('/alumni-standing/{enrollmentApplication}/rank', [AdminHistoricalAlumniClaimController::class, 'promoteGraduate'])
                     ->middleware(['permission:accounts.manage', 'throttle:sensitive-mutation'])
                     ->name('alumni-standing.promote');

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\Storage;
 
 class CareerInquiry extends Model
 {
@@ -150,5 +151,28 @@ class CareerInquiry extends Model
         }
 
         return self::statuses()[$this->status] ?? str($this->status)->headline()->toString();
+    }
+
+    public function deleteStoredFiles(bool $includeCredentials = true): void
+    {
+        $paths = [];
+
+        if ($includeCredentials && is_array($this->credential_paths)) {
+            foreach ($this->credential_paths as $file) {
+                $path = data_get($file, 'path');
+                if (is_string($path) && $path !== '') {
+                    $paths[] = $path;
+                }
+            }
+        }
+
+        $certPath = data_get($this->placement_certificate, 'path');
+        if (is_string($certPath) && $certPath !== '') {
+            $paths[] = $certPath;
+        }
+
+        if ($paths !== []) {
+            Storage::disk('local')->delete($paths);
+        }
     }
 }

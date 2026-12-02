@@ -99,7 +99,8 @@ class ExistingDesignService
             $source = $version->template;
             $source->setRelation('activeVersion', $version);
             $portable = app(TemplateImportExportService::class)->export($source);
-            $copyName = trim($name ?? $source->name.' — Draft');
+            $baseName = trim((string) preg_replace('/(?:\s*(?:—|-)\s*Draft|\s*\(Imported\))+$/u', '', $source->name));
+            $copyName = trim($name ?? ($baseName !== '' ? $baseName : $source->name).' — Draft');
             $portable['name'] = mb_substr($copyName, 0, 139);
             $copy = app(TemplateImportExportService::class)->import($portable, $actor);
             $copy->update([

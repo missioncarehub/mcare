@@ -7,6 +7,8 @@ use App\Models\AdminActivityLog;
 use App\Models\AlumniProfile;
 use App\Models\EnrollmentApplication;
 use App\Models\HistoricalAlumniClaim;
+use App\Models\User;
+use App\Notifications\AlumniStandingPromoted;
 use App\Notifications\HistoricalAlumniClaimStatusUpdated;
 use App\Services\Notifications\NotificationHub;
 use Illuminate\Filesystem\FilesystemAdapter;
@@ -73,8 +75,20 @@ class HistoricalAlumniClaimController extends Controller
 
     public function standing(Request $request): View
     {
+        $search = trim((string) $request->query('search', ''));
+        $rankFilter = trim((string) $request->query('rank', ''));
+        $sourceFilter = trim((string) $request->query('source', ''));
+
         $claims = HistoricalAlumniClaim::query()
             ->with(['user.alumniProfile'])
+            ->when($search !== '', function ($query) use ($search): void {
+                $query->where(function ($inner) use ($search): void {
+                    $inner->where('first_name', 'like', '%'.$search.'%')
+                        ->orWhere('last_name', 'like', '%'.$search.'%')
+                        ->orWhere('historical_batch_name', 'like', '%'.$search.'%')
+                        ->orWhereHas('user', fn ($u) => $u->where('name', 'like', '%'.$search.'%')->orWhere('email', 'like', '%'.$search.'%'));
+                });
+            })
             ->latest()
             ->get()
             ->map(function (HistoricalAlumniClaim $claim): array {
@@ -82,25 +96,40 @@ class HistoricalAlumniClaimController extends Controller
                 $rank = $claim->user?->alumniProfile?->rank ?? AlumniProfile::RANK_JUNIOR;
 
                 return [
+                    'user_id' => $claim->user_id,
                     'name' => $claim->user?->name ?? trim($claim->first_name.' '.$claim->last_name),
                     'email' => $claim->user?->email,
                     'source' => 'Alumni claim',
+                    'source_key' => 'claim',
                     'detail' => $claim->historical_batch_name ?: 'Batch not known',
                     'status' => $claim->statusLabel(),
                     'rank' => $approved ? $rank : null,
                     'promote_url' => $approved && $rank !== AlumniProfile::RANK_SENIOR
                         ? route('admin.historical-alumni.promote', $claim)
                         : null,
+                    'demote_url' => $approved && $rank === AlumniProfile::RANK_SENIOR && $claim->user_id
+                        ? route('admin.alumni.standing.update', $claim->user_id)
+                        : null,
+                    'profile_url' => $approved && $claim->user_id
+                        ? route('admin.alumni.show', $claim->user_id)
+                        : route('admin.historical-alumni.show', $claim),
                 ];
             });
 
         $graduates = EnrollmentApplication::query()
             ->with(['user.alumniProfile', 'batch'])
             ->where('status', EnrollmentApplication::STATUS_APPROVED)
-                ->where('learning_status', EnrollmentApplication::LEARNING_GRADUATED)
-                ->whereNull('archived_at')
-                ->where(function ($graduates): void {
+            ->where('learning_status', EnrollmentApplication::LEARNING_GRADUATED)
+            ->whereNull('archived_at')
+            ->where(function ($graduates): void {
                 $graduates->where('is_historical_record', false)->orWhereNull('is_historical_record');
+            })
+            ->when($search !== '', function ($query) use ($search): void {
+                $query->where(function ($inner) use ($search): void {
+                    $inner->where('first_name', 'like', '%'.$search.'%')
+                        ->orWhere('last_name', 'like', '%'.$search.'%')
+                        ->orWhere('email', 'like', '%'.$search.'%');
+                });
             })
             ->orderBy('last_name')
             ->orderBy('first_name')
@@ -109,20 +138,31 @@ class HistoricalAlumniClaimController extends Controller
                 $rank = $graduate->user?->alumniProfile?->rank ?? AlumniProfile::RANK_JUNIOR;
 
                 return [
+                    'user_id' => $graduate->user_id,
                     'name' => trim($graduate->first_name.' '.$graduate->last_name),
                     'email' => $graduate->email,
                     'source' => 'Training graduate',
+                    'source_key' => 'graduate',
                     'detail' => $graduate->batch?->name ?: '—',
                     'status' => 'Graduated',
                     'rank' => $rank,
                     'promote_url' => $rank !== AlumniProfile::RANK_SENIOR
                         ? route('admin.alumni-standing.promote', $graduate)
                         : null,
+                    'demote_url' => $rank === AlumniProfile::RANK_SENIOR && $graduate->user_id
+                        ? route('admin.alumni.standing.update', $graduate->user_id)
+                        : null,
+                    'profile_url' => $graduate->user_id
+                        ? route('admin.alumni.show', $graduate->user_id)
+                        : null,
                 ];
             });
 
         $people = $claims
             ->concat($graduates)
+            ->when($sourceFilter !== '', fn ($items) => $items->where('source_key', $sourceFilter))
+            ->when(in_array($rankFilter, [AlumniProfile::RANK_JUNIOR, AlumniProfile::RANK_SENIOR], true), fn ($items) => $items->where('rank', $rankFilter))
+            ->when($rankFilter === 'pending', fn ($items) => $items->whereNull('rank'))
             ->sortBy(fn (array $person) => mb_strtolower($person['name']))
             ->values();
         $page = max(1, (int) $request->query('page', 1));
@@ -136,6 +176,9 @@ class HistoricalAlumniClaimController extends Controller
                 $page,
                 ['path' => $request->url(), 'query' => $request->query()],
             ),
+            'search' => $search,
+            'rankFilter' => $rankFilter,
+            'sourceFilter' => $sourceFilter,
         ]);
     }
 
@@ -238,6 +281,7 @@ class HistoricalAlumniClaimController extends Controller
 
                 $claim->user->forceFill([
                     'role' => 'trainee',
+                    'trainee_status' => EnrollmentApplication::LEARNING_GRADUATED,
                     'applicant_status' => EnrollmentApplication::STATUS_APPROVED,
                 ])->save();
 
@@ -312,6 +356,54 @@ class HistoricalAlumniClaimController extends Controller
         return back()->with('saved', "{$name} is now a senior alumni.");
     }
 
+    public function updateStanding(Request $request, User $user): RedirectResponse
+    {
+        abort_unless(
+            $user->isGraduate()
+            || $user->historicalAlumniClaim()->where('status', HistoricalAlumniClaim::STATUS_APPROVED)->exists(),
+            422,
+        );
+
+        $validated = $request->validate([
+            'rank' => ['required', Rule::in([AlumniProfile::RANK_JUNIOR, AlumniProfile::RANK_SENIOR])],
+        ]);
+
+        $targetRank = $validated['rank'];
+
+        if ($targetRank === AlumniProfile::RANK_SENIOR) {
+            $profile = $this->promoteProfile($request, $user->id);
+            AdminActivityLog::record($request->user(), 'alumni.rank.promoted', $user, ['rank' => $profile->rank]);
+
+            return back()->with('saved', $profile->wasChanged('rank')
+                ? "{$user->name} is now a senior alumni."
+                : "{$user->name} is already a senior alumni.");
+        }
+
+        $profile = AlumniProfile::query()->firstOrCreate(
+            ['user_id' => $user->id],
+            [
+                'is_available_for_duty' => false,
+                'rank' => AlumniProfile::RANK_JUNIOR,
+            ],
+        );
+
+        if ($profile->isSenior()) {
+            $profile->forceFill([
+                'rank' => AlumniProfile::RANK_JUNIOR,
+                'rank_promoted_at' => null,
+                'rank_promoted_by_id' => null,
+            ])->save();
+
+            AdminActivityLog::record($request->user(), 'alumni.rank.updated', $user, [
+                'rank' => AlumniProfile::RANK_JUNIOR,
+            ]);
+
+            return back()->with('saved', "{$user->name} was updated to junior alumni standing.");
+        }
+
+        return back()->with('saved', "{$user->name} is already a junior alumni.");
+    }
+
     private function promoteProfile(Request $request, int $userId): AlumniProfile
     {
         $profile = AlumniProfile::query()->firstOrCreate(
@@ -331,6 +423,14 @@ class HistoricalAlumniClaimController extends Controller
             'rank_promoted_at' => now(),
             'rank_promoted_by_id' => $request->user()->id,
         ])->save();
+
+        if ($user = User::query()->find($userId)) {
+            try {
+                app(NotificationHub::class)->send($user, new AlumniStandingPromoted);
+            } catch (Throwable $exception) {
+                report($exception);
+            }
+        }
 
         return $profile;
     }

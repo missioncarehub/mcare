@@ -9,9 +9,9 @@
         </header>
 
         @php
-            $pending = $applications->where('status', \App\Models\CareerInquiry::STATUS_PENDING)->count();
-            $approved = $applications->where('status', \App\Models\CareerInquiry::STATUS_APPROVED)->count();
-            $rejected = $applications->where('status', \App\Models\CareerInquiry::STATUS_REJECTED)->count();
+            $pending = $statusCounts['pending'] ?? $applications->where('status', \App\Models\CareerInquiry::STATUS_PENDING)->count();
+            $approved = $statusCounts['approved'] ?? $applications->where('status', \App\Models\CareerInquiry::STATUS_APPROVED)->count();
+            $rejected = $statusCounts['rejected'] ?? $applications->where('status', \App\Models\CareerInquiry::STATUS_REJECTED)->count();
         @endphp
 
         <div class="grid gap-3 sm:grid-cols-3">
@@ -57,7 +57,7 @@
                         @if ($application->isApproved())
                             <span class="dashboard-pill bg-emerald-50 text-emerald-800 ring-emerald-200">Approved</span>
                         @elseif ($application->isRejected())
-                            <span class="dashboard-pill bg-red-50 text-red-800 ring-red-200">Not approved</span>
+                            <span class="dashboard-pill bg-red-50 text-red-800 ring-red-200">{{ $application->statusLabel() === 'Not selected' ? 'Not selected' : 'Not approved' }}</span>
                         @elseif ($application->isPending())
                             <span class="dashboard-pill bg-amber-50 text-amber-800 ring-amber-200">Pending</span>
                         @else
@@ -113,6 +113,15 @@
 
                     @if ($job?->postingSummary())
                         <p class="mt-4 text-sm leading-6 text-slate-600">{{ $job->postingSummary() }}</p>
+                    @endif
+
+                    @if ($application->isApproved())
+                        <div class="mt-4 border-t border-slate-100 pt-4">
+                            <a href="{{ route('trainee.achievements') }}" class="inline-flex items-center gap-1.5 text-sm font-bold text-purple-700 hover:text-purple-900">
+                                <x-dashboard-icon name="award" class="h-4 w-4" />
+                                {{ $application->isCareerAwarded() ? 'View awarded career →' : 'Manage placement certificate →' }}
+                            </a>
+                        </div>
                     @endif
                 </article>
             @empty

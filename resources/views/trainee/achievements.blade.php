@@ -60,11 +60,14 @@
                             @endif
                             <form method="POST" action="{{ route('trainee.achievements.upload-certificate', $achievement) }}" enctype="multipart/form-data" class="mt-4 space-y-3">
                                 @csrf
+                                <input type="hidden" name="certificate_inquiry_id" value="{{ $achievement->id }}">
                                 <div>
                                     <label for="placement-certificate-{{ $achievement->id }}" class="form-label">Placement certificate</label>
                                     <input id="placement-certificate-{{ $achievement->id }}" name="placement_certificate" type="file" accept=".pdf,.jpg,.jpeg,.png" required class="form-field">
                                     <p class="mt-1 text-xs text-slate-500">PDF, JPG, or PNG. Maximum 5 MB.</p>
-                                    @error('placement_certificate')<p class="form-error">{{ $message }}</p>@enderror
+                                    @if ((string) old('certificate_inquiry_id') === (string) $achievement->id || ! old('certificate_inquiry_id'))
+                                        @error('placement_certificate')<p class="form-error">{{ $message }}</p>@enderror
+                                    @endif
                                 </div>
                                 <button type="submit" data-action-button class="primary-action inline-flex items-center gap-2 text-sm">
                                     <x-dashboard-icon name="file-text" class="h-4 w-4" />

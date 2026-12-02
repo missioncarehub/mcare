@@ -75,6 +75,7 @@ class TraineeUserProfile
 
         if ($source instanceof EnrollmentApplication) {
             $attributes['trainee_status'] = $source->status === EnrollmentApplication::STATUS_APPROVED
+                && $source->archived_at === null
                 ? ($source->learning_status ?: EnrollmentApplication::LEARNING_ACTIVE)
                 : null;
         }

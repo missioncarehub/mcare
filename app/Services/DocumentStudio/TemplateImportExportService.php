@@ -128,7 +128,7 @@ class TemplateImportExportService
                             $value[$childKey] = $rewrite($child, (string) $childKey, $depth + 1);
                         }
                     } elseif (in_array($key, ['asset_id', 'assetId', 'base_pdf_asset_id', 'background_asset_id'], true)) {
-                        if ($value === null) {
+                        if ($value === null || $value === '' || $value === 0 || $value === '0') {
                             return null;
                         }
                         if (! isset($mapping[(int) $value])) {

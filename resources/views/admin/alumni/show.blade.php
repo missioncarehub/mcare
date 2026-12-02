@@ -54,6 +54,22 @@
                         Alumni claim
                     </a>
                 @endif
+                @if ($rank === \App\Models\AlumniProfile::RANK_SENIOR)
+                    <form method="POST" action="{{ route('admin.alumni.standing.update', $alumni) }}" data-confirm="Return {{ $alumni->name }} to junior alumni standing?">
+                        @csrf @method('PATCH')
+                        <input type="hidden" name="rank" value="{{ \App\Models\AlumniProfile::RANK_JUNIOR }}">
+                        <button type="submit" class="secondary-action inline-flex items-center gap-2">Set as junior</button>
+                    </form>
+                @else
+                    <form method="POST" action="{{ route('admin.alumni.standing.update', $alumni) }}" data-confirm="Promote {{ $alumni->name }} to senior alumni?">
+                        @csrf @method('PATCH')
+                        <input type="hidden" name="rank" value="{{ \App\Models\AlumniProfile::RANK_SENIOR }}">
+                        <button type="submit" class="primary-action inline-flex items-center gap-2">
+                            <x-dashboard-icon name="award" class="h-4 w-4" />
+                            Promote to senior
+                        </button>
+                    </form>
+                @endif
             </div>
         </div>
 
@@ -173,8 +189,13 @@
                     @forelse ($applications as $application)
                         <tr>
                             <td class="px-4 py-4">
-                                <p class="font-bold text-slate-900">{{ $application->opportunity?->title ?? 'Removed posting' }}</p>
-                                <p class="mt-1 text-xs text-slate-500">{{ $application->opportunity?->location ?: 'Location not listed' }}</p>
+                                <p class="font-bold text-slate-900">{{ $application->opportunity?->listingTitle() ?? 'Removed posting' }}</p>
+                                <p class="mt-1 text-xs text-slate-500">
+                                    {{ $application->opportunity?->estimated_salary ?: 'Salary not listed' }}
+                                    @if ($application->opportunity?->estimated_start_date)
+                                        · Start {{ $application->opportunity->estimated_start_date->format('M d, Y') }}
+                                    @endif
+                                </p>
                             </td>
                             <td class="px-4 py-4">
                                 <span class="inline-flex rounded-full px-3 py-1 text-xs font-bold ring-1 {{ $applicationStatusStyles[$application->status] ?? 'bg-slate-50 text-slate-700 ring-slate-200' }}">

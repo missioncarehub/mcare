@@ -46,52 +46,60 @@ class SemaphoreSmsService
             return ['sent' => false, 'status' => null, 'error' => 'Semaphore API key is not configured.'];
         }
 
-        $payload = [
-            'apikey' => (string) config('services.semaphore.key'),
-            'number' => implode(',', $recipients),
-            'message' => $message,
-        ];
-
         $sender = trim((string) config('services.semaphore.sender'));
-        if ($sender !== '') {
-            $payload['sendername'] = $sender;
+        $endpoint = $priority && ! filled($scheduledAt) ? self::PRIORITY_ENDPOINT : self::ENDPOINT;
+        $lastStatus = null;
+
+        // Chunk into batches of <=500 recipients to stay within Semaphore per-request limits.
+        foreach (array_chunk($recipients, 500) as $batch) {
+            $payload = [
+                'apikey' => (string) config('services.semaphore.key'),
+                'number' => implode(',', $batch),
+                'message' => $message,
+            ];
+
+            if ($sender !== '') {
+                $payload['sendername'] = $sender;
+            }
+
+            if (filled($scheduledAt)) {
+                $payload['scheduled'] = $scheduledAt;
+            }
+
+            try {
+                $response = Http::asForm()
+                    ->acceptJson()
+                    ->connectTimeout(5)
+                    ->timeout(20)
+                    ->post($endpoint, $payload);
+            } catch (ConnectionException $exception) {
+                Log::warning('Semaphore SMS could not be reached.', [
+                    'error' => $exception->getMessage(),
+                    'recipients' => count($batch),
+                ]);
+
+                return ['sent' => false, 'status' => null, 'error' => self::UNKNOWN_SUBMISSION_ERROR];
+            } catch (Throwable $exception) {
+                report($exception);
+
+                return ['sent' => false, 'status' => null, 'error' => 'Semaphore SMS failed unexpectedly.'];
+            }
+
+            $lastStatus = $response->status();
+
+            if (! $this->accepted($response)) {
+                $error = $this->errorFrom($response);
+                Log::warning('Semaphore SMS was rejected.', [
+                    'status' => $lastStatus,
+                    'recipients' => count($batch),
+                    'error' => $error,
+                ]);
+
+                return ['sent' => false, 'status' => $lastStatus, 'error' => $error];
+            }
         }
 
-        if (filled($scheduledAt)) {
-            $payload['scheduled'] = $scheduledAt;
-        }
-
-        try {
-            $response = Http::asForm()
-                ->acceptJson()
-                ->connectTimeout(5)
-                ->timeout(20)
-                ->post($priority && ! filled($scheduledAt) ? self::PRIORITY_ENDPOINT : self::ENDPOINT, $payload);
-        } catch (ConnectionException $exception) {
-            Log::warning('Semaphore SMS could not be reached.', [
-                'error' => $exception->getMessage(),
-                'recipients' => count($recipients),
-            ]);
-
-            return ['sent' => false, 'status' => null, 'error' => self::UNKNOWN_SUBMISSION_ERROR];
-        } catch (Throwable $exception) {
-            report($exception);
-
-            return ['sent' => false, 'status' => null, 'error' => 'Semaphore SMS failed unexpectedly.'];
-        }
-
-        if (! $this->accepted($response)) {
-            $error = $this->errorFrom($response);
-            Log::warning('Semaphore SMS was rejected.', [
-                'status' => $response->status(),
-                'recipients' => count($recipients),
-                'error' => $error,
-            ]);
-
-            return ['sent' => false, 'status' => $response->status(), 'error' => $error];
-        }
-
-        return ['sent' => true, 'status' => $response->status(), 'error' => null];
+        return ['sent' => true, 'status' => $lastStatus, 'error' => null];
     }
 
     /**

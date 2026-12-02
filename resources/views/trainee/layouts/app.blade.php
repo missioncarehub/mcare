@@ -20,24 +20,26 @@
 <body class="dashboard-shell universal-dashboard" data-dashboard-role="trainee">
     <div class="dashboard-navigation-progress" aria-hidden="true"></div>
     @php
+        $authUser = auth()->user();
+        $authUser?->loadMissing('enrollmentApplication');
         $navItem = 'dashboard-nav-link';
-        $traineeName = auth()->user()?->name ?? 'Trainee';
-        $isGraduate = auth()->user()?->isGraduate() ?? false;
+        $traineeName = $authUser?->name ?? 'Trainee';
+        $isGraduate = $authUser?->isGraduate() ?? false;
         // Path: resources/views/trainee/layouts/app.blade.php | Label: Hide LMS links until admin approves the enrollment
-        $isApprovedTrainee = auth()->user()?->hasApprovedEnrollment() ?? false;
-        $unreadAnnouncementCount = auth()->user()?->unreadNotifications()
+        $isApprovedTrainee = $authUser?->hasApprovedEnrollment() ?? false;
+        $unreadAnnouncementCount = $isGraduate ? 0 : ($authUser?->unreadNotifications()
             ->whereIn('type', [
                 \App\Notifications\AdminAnnouncementNotification::class,
                 \App\Notifications\LmsAnnouncementPublished::class,
             ])
-            ->count() ?? 0;
+            ->count() ?? 0);
         $traineeStreamHref = \Illuminate\Support\Facades\Route::has('trainee.stream')
             ? route('trainee.stream')
             : route('trainee.dashboard');
         $traineePrimaryNav = $isGraduate ? [
-            ['label' => 'Career Hub', 'short' => 'Career Hub', 'icon' => 'fa-briefcase', 'href' => route('trainee.career-hub'), 'active' => request()->routeIs('trainee.career-hub')],
-            ['label' => 'Applications', 'short' => 'Applications', 'icon' => 'clipboard-list', 'href' => route('trainee.applications'), 'active' => request()->routeIs('trainee.applications')],
-            ['label' => 'Career History', 'short' => 'Career History', 'icon' => 'fa-award', 'href' => route('trainee.achievements'), 'active' => request()->routeIs('trainee.achievements')],
+            ['label' => 'Career Hub', 'short' => 'Career Hub', 'icon' => 'fa-briefcase', 'href' => route('trainee.career-hub'), 'active' => request()->routeIs('trainee.career-hub', 'trainee.career-hub.*', 'alumni.dashboard')],
+            ['label' => 'Applications', 'short' => 'Applications', 'icon' => 'clipboard-list', 'href' => route('trainee.applications'), 'active' => request()->routeIs('trainee.applications', 'trainee.applications.*')],
+            ['label' => 'Career History', 'short' => 'Career History', 'icon' => 'fa-award', 'href' => route('trainee.achievements'), 'active' => request()->routeIs('trainee.achievements', 'trainee.achievements.*')],
             ['label' => 'Grades', 'short' => 'Grades', 'icon' => 'fa-chart-column', 'href' => route('trainee.grades'), 'active' => request()->routeIs('trainee.grades')],
             ['label' => 'Calendar', 'short' => 'Calendar', 'icon' => 'fa-calendar-days', 'href' => route('trainee.schedule'), 'active' => request()->routeIs('trainee.schedule')],
         ] : ($isApprovedTrainee ? [
@@ -77,15 +79,15 @@
                 <img src="{{ asset('assets/images/logoicon.png') }}" alt="MCARE Hub" class="dashboard-brand-mark">
                 <span class="min-w-0">
                     <span class="dashboard-brand-title">MCARE Hub</span>
-                    <span class="dashboard-brand-subtitle">Trainee Portal</span>
+                    <span class="dashboard-brand-subtitle">{{ $isGraduate ? 'Graduate Portal' : 'Trainee Portal' }}</span>
                 </span>
             </div>
             <x-dashboard-sidebar-collapse sidebar-id="trainee-dashboard-sidebar" />
         </div>
 
-        <nav class="dashboard-nav" aria-label="Trainee navigation">
+        <nav class="dashboard-nav" aria-label="{{ $isGraduate ? 'Graduate navigation' : 'Trainee navigation' }}">
             <div>
-                <p class="px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400">Classroom</p>
+                <p class="px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400">{{ $isGraduate ? 'Career & Records' : 'Classroom' }}</p>
                 <div class="mt-2 space-y-1">
                     @foreach ($traineePrimaryNav as $item)
                         <a href="{{ $item['href'] }}" data-dashboard-prefetch data-dashboard-nav-key="trainee-{{ str($item['label'])->slug() }}" class="{{ $navItem }} {{ $item['active'] ? 'is-active' : '' }}" @if($item['active']) aria-current="page" @endif>
@@ -124,7 +126,7 @@
                 <x-dashboard-icon name="chevron-up" class="dashboard-chevron text-xs text-slate-400 transition" />
             </summary>
             <div class="dashboard-account-menu">
-                <x-dashboard-account-actions :logout-route="route('logout')" role-label="Trainee" />
+                <x-dashboard-account-actions :logout-route="route('logout')" :role-label="$isGraduate ? 'Graduate' : 'Trainee'" />
             </div>
         </details>
     </aside>
@@ -132,7 +134,7 @@
     <div class="dashboard-layout">
         <div class="admin-masthead">
             <p class="admin-masthead-kicker">TESDA-Accredited Training and Assessment Center</p>
-            <p class="admin-masthead-aside">Official trainee learning system · Enrolled learners only</p>
+            <p class="admin-masthead-aside">{{ $isGraduate ? 'Official graduate Career Hub & records' : 'Official trainee learning system · Enrolled learners only' }}</p>
         </div>
         <header class="dashboard-topbar">
             <div class="dashboard-topbar-inner">
@@ -140,8 +142,8 @@
                     <div class="min-w-0">
                         <p class="dashboard-header-kicker">Mission Care Training and Assessment Center</p>
                         <h1 class="dashboard-header-title">
-                            <span class="dashboard-title-desktop">{{ $title ?? 'MCARE Trainee' }}</span>
-                            <span class="dashboard-title-mobile">{{ str($title ?? 'MCARE Trainee')->before('|')->trim() }}</span>
+                            <span class="dashboard-title-desktop">{{ $title ?? ($isGraduate ? 'MCARE Graduate' : 'MCARE Trainee') }}</span>
+                            <span class="dashboard-title-mobile">{{ str($title ?? ($isGraduate ? 'MCARE Graduate' : 'MCARE Trainee'))->before('|')->trim() }}</span>
                         </h1>
                     </div>
                 </div>
@@ -152,7 +154,7 @@
                         <x-dashboard-icon name="chevron-down" class="dashboard-chevron text-xs text-slate-400 transition" />
                     </summary>
                     <div class="absolute right-0 mt-2 w-56 rounded-xl border border-slate-200 bg-white p-2 shadow-lg">
-                        <x-dashboard-account-actions :logout-route="route('logout')" role-label="Trainee" />
+                        <x-dashboard-account-actions :logout-route="route('logout')" :role-label="$isGraduate ? 'Graduate' : 'Trainee'" />
                     </div>
                 </details>
             </div>
@@ -160,7 +162,7 @@
                 :primary-items="$traineeMobilePrimary"
                 :more-items="$traineeMobileMore"
                 label="Mobile trainee navigation"
-                menu-title="Trainee destinations"
+                menu-title="{{ $isGraduate ? 'Graduate destinations' : 'Trainee destinations' }}"
                 role="trainee"
             />
         </header>
@@ -170,7 +172,7 @@
         </main>
         <footer class="admin-colophon">
             <p>Mission Care Training and Assessment Center · Caregiving NC II</p>
-            <p>Official institutional records. Use of this system is restricted to enrolled MCARE trainees.</p>
+            <p>{{ $isGraduate ? 'Official institutional records and graduate placement hub.' : 'Official institutional records. Use of this system is restricted to enrolled MCARE trainees.' }}</p>
         </footer>
     </div>
 

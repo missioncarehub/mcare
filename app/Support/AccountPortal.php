@@ -44,8 +44,7 @@ class AccountPortal
         return match ($user?->role) {
             'admin' => 'admin.layouts.app',
             'trainer' => 'trainer.layouts.app',
-            'trainee' => 'trainee.layouts.app',
-            'alumni' => 'alumni.layouts.app',
+            'trainee', 'alumni' => 'trainee.layouts.app',
             default => 'account.layouts.app',
         };
     }

@@ -36,7 +36,7 @@
         </div>
 
         <div class="dashboard-panel">
-            <form method="GET" action="{{ route('admin.alumni.index') }}" data-auto-filter class="grid gap-4 md:grid-cols-[minmax(0,1fr)_12rem_auto] md:items-end">
+            <form method="GET" action="{{ route('admin.alumni.index') }}" data-auto-filter class="grid gap-4 md:grid-cols-[minmax(0,1fr)_11rem_10rem_auto] md:items-end">
                 <div>
                     <label for="alumni-search" class="form-label">Search</label>
                     <input id="alumni-search" name="search" type="search" value="{{ $search }}" placeholder="Name, email, or contact number" class="form-field">
@@ -49,9 +49,17 @@
                         <option value="unavailable" @selected($availability === 'unavailable')>Unavailable</option>
                     </select>
                 </div>
+                <div>
+                    <label for="alumni-rank" class="form-label">Standing</label>
+                    <select id="alumni-rank" name="rank" class="form-field">
+                        <option value="">All standings</option>
+                        <option value="{{ \App\Models\AlumniProfile::RANK_SENIOR }}" @selected(($rank ?? '') === \App\Models\AlumniProfile::RANK_SENIOR)>Senior alumni</option>
+                        <option value="{{ \App\Models\AlumniProfile::RANK_JUNIOR }}" @selected(($rank ?? '') === \App\Models\AlumniProfile::RANK_JUNIOR)>Junior alumni</option>
+                    </select>
+                </div>
                 <div class="flex gap-2">
                     <button type="submit" class="primary-action">Filter</button>
-                    @if ($search !== '' || $availability !== '')
+                    @if ($search !== '' || $availability !== '' || ($rank ?? '') !== '')
                         <a href="{{ route('admin.alumni.index') }}" class="secondary-action">Clear</a>
                     @endif
                 </div>

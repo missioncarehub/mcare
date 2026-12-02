@@ -142,10 +142,14 @@ class AccountDeletionService
                 ->orWhere('recipient_user_id', $user->id)
                 ->delete();
 
-            // Clear career hub inquiries
+            // Clear career hub inquiries and their stored private files
             CareerInquiry::where('user_id', $user->id)
                 ->orWhere('email', $accountEmail)
-                ->delete();
+                ->get()
+                ->each(function (CareerInquiry $inquiry): void {
+                    $inquiry->deleteStoredFiles();
+                    $inquiry->delete();
+                });
 
             $historicalClaim?->delete();
 

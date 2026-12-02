@@ -169,9 +169,25 @@ class CareerOpportunity extends Model
             $parts[] = 'Patient: '.implode(', ', $care);
         }
 
-        $parts[] = 'Please open the MCARE Career Hub for details: https://mcarehub.com';
+        $parts[] = 'Please open the MCARE Career Hub for details: '.self::graduatePortalUrl();
 
         return implode('. ', $parts);
+    }
+
+    public static function graduatePortalUrl(): string
+    {
+        $configured = rtrim((string) config('services.career_hub.portal_url', ''), '/');
+
+        return $configured !== '' ? $configured : 'https://mcarehub.com';
+    }
+
+    public function canRetrySms(): bool
+    {
+        return $this->is_published
+            && ! $this->sms_sent_at
+            && in_array($this->sms_mode, [self::SMS_IMMEDIATE, self::SMS_SCHEDULED], true)
+            && filled($this->sms_last_error)
+            && ! $this->smsNeedsReconciliation();
     }
 
     public function smsNeedsReconciliation(): bool

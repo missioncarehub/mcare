@@ -64,8 +64,8 @@ class HistoricalAlumniClaimController extends Controller
                 'evidence_type' => ['required', Rule::in(['certificate', 'tor', 'both'])],
                 'certificate_number' => ['nullable', 'string', 'max:120'],
                 'tor_reference' => ['nullable', 'string', 'max:120'],
-                'evidence_document' => ['nullable', 'file', 'mimetypes:application/pdf,image/jpeg,image/png,image/webp', 'max:10240'],
-                'evidence_document_page_2' => ['nullable', 'file', 'mimetypes:application/pdf,image/jpeg,image/png,image/webp', 'max:10240'],
+                'evidence_document' => ['nullable', 'file', 'mimetypes:application/pdf,image/jpeg,image/png,image/webp', 'extensions:pdf,jpg,jpeg,png,webp', 'max:10240'],
+                'evidence_document_page_2' => ['nullable', 'file', 'mimetypes:application/pdf,image/jpeg,image/png,image/webp', 'extensions:pdf,jpg,jpeg,png,webp', 'max:10240'],
                 'privacy_consent' => ['accepted'],
             ], [
                 'email.unique' => 'This email is already connected to an MCARE account or enrollment.',
@@ -81,7 +81,7 @@ class HistoricalAlumniClaimController extends Controller
             return redirect()
                 ->route('alumni.claim.create')
                 ->withErrors(['evidence_document_page_2' => 'Add evidence page 1 before attaching page 2.'], 'alumniClaim')
-                ->withInput();
+                ->withInput($request->except(['password', 'password_confirmation']));
         }
 
         $storedPaths = [];

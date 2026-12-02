@@ -3,6 +3,7 @@
 @section('content')
 @php
     $careerCreateErrors = $errors->getBag('careerCreate');
+    $careerEditErrors = $errors->getBag('careerEdit');
 @endphp
 
 <section class="space-y-6">
@@ -40,7 +41,12 @@
             }
         }
     </style>
-    <header class="flex flex-wrap justify-end gap-2">
+    <header class="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-5">
+        <div>
+            <p class="dashboard-section-kicker">Alumni placement operations</p>
+            <h1 class="dashboard-section-title mt-1 text-2xl">Career Hub &amp; Job Board</h1>
+            <p class="mt-1 text-sm text-slate-600">Publish privacy-reviewed caregiving opportunities, review alumni applications, and verify placement certificates.</p>
+        </div>
         <div class="flex flex-wrap gap-2">
             <button type="button" data-dashboard-dialog-open="career-opportunity-dialog" class="primary-action inline-flex items-center justify-center gap-2 text-sm font-bold">
                 <x-dashboard-icon name="plus" class="h-4 w-4" />
@@ -79,13 +85,14 @@
                         <div><label for="career-salary" class="form-label">Estimated salary</label><input id="career-salary" name="estimated_salary" type="text" maxlength="80" value="{{ old('estimated_salary') }}" required class="form-field" placeholder="Example: ₱18,000 / month" data-career-sms-field="salary">@error('estimated_salary', 'careerCreate')<p class="form-error">{{ $message }}</p>@enderror</div>
                         <div><label for="career-start-date" class="form-label">Estimated start date</label><input id="career-start-date" name="estimated_start_date" type="date" min="{{ now()->toDateString() }}" value="{{ old('estimated_start_date') }}" required class="form-field" data-career-sms-field="start">@error('estimated_start_date', 'careerCreate')<p class="form-error">{{ $message }}</p>@enderror</div>
                     </div>
+                    <p class="text-xs text-slate-500">Provide at least one care detail below: <strong class="text-slate-700">Patient age</strong>, <strong class="text-slate-700">Specific contraptions</strong>, or <strong class="text-slate-700">Condition summary</strong>.</p>
                     <div class="grid gap-4 sm:grid-cols-3">
-                        <div><label for="career-patient-age" class="form-label">Patient age <span class="font-normal text-slate-400">(optional)</span></label><input id="career-patient-age" name="patient_age" type="number" min="0" max="120" value="{{ old('patient_age') }}" class="form-field" placeholder="Example: 72" data-career-sms-field="age">@error('patient_age', 'careerCreate')<p class="form-error">{{ $message }}</p>@enderror</div>
+                        <div><label for="career-patient-age" class="form-label">Patient age</label><input id="career-patient-age" name="patient_age" type="number" min="0" max="120" value="{{ old('patient_age') }}" class="form-field" placeholder="Example: 72" data-career-sms-field="age">@error('patient_age', 'careerCreate')<p class="form-error">{{ $message }}</p>@enderror</div>
                         <div><label for="career-patient-gender" class="form-label">Patient gender</label><select id="career-patient-gender" name="patient_gender" required class="form-field" data-career-sms-field="gender"><option value="">Select gender</option>@foreach ($patientGenders as $value => $label)<option value="{{ $value }}" @selected(old('patient_gender') === $value)>{{ $label }}</option>@endforeach</select>@error('patient_gender', 'careerCreate')<p class="form-error">{{ $message }}</p>@enderror</div>
                         <div><label for="career-mobility" class="form-label">Mobility status</label><select id="career-mobility" name="mobility_status" required class="form-field" data-career-sms-field="mobility"><option value="">Select mobility</option>@foreach ($mobilityStatuses as $value => $label)<option value="{{ $value }}" @selected(old('mobility_status') === $value)>{{ $label }}</option>@endforeach</select>@error('mobility_status', 'careerCreate')<p class="form-error">{{ $message }}</p>@enderror</div>
                     </div>
-                    <div><label for="career-contraptions" class="form-label">Specific contraptions <span class="font-normal text-slate-400">(optional)</span></label><input id="career-contraptions" name="specific_contraptions" value="{{ old('specific_contraptions') }}" maxlength="255" class="form-field" placeholder="Example: wheelchair, oxygen concentrator">@error('specific_contraptions', 'careerCreate')<p class="form-error">{{ $message }}</p>@enderror</div>
-                    <div><label for="career-condition" class="form-label">Condition summary <span class="font-normal text-slate-400">(optional)</span></label><textarea id="career-condition" name="condition_summary" rows="3" maxlength="500" class="form-field" placeholder="Short care-relevant context only">{{ old('condition_summary') }}</textarea>@error('condition_summary', 'careerCreate')<p class="form-error">{{ $message }}</p>@enderror</div>
+                    <div><label for="career-contraptions" class="form-label">Specific contraptions</label><input id="career-contraptions" name="specific_contraptions" value="{{ old('specific_contraptions') }}" maxlength="255" class="form-field" placeholder="Example: wheelchair, oxygen concentrator">@error('specific_contraptions', 'careerCreate')<p class="form-error">{{ $message }}</p>@enderror</div>
+                    <div><label for="career-condition" class="form-label">Condition summary</label><textarea id="career-condition" name="condition_summary" rows="3" maxlength="500" class="form-field" placeholder="Short care-relevant context only">{{ old('condition_summary') }}</textarea>@error('condition_summary', 'careerCreate')<p class="form-error">{{ $message }}</p>@enderror</div>
                     <div class="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-900"><span class="font-bold">Privacy boundary:</span> Do not enter patient names, exact addresses, contact details, identification numbers, medical histories, or upload patient documents.</div>
                 </div>
                 <div class="space-y-4">
@@ -109,8 +116,22 @@
             <span class="text-sm text-slate-500">{{ $jobs->total() }} total records</span>
         </div>
 
+        <form method="GET" action="{{ route('admin.learning.alumni-jobs') }}" class="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_11rem_auto] sm:items-end">
+            <input type="hidden" name="inquiry_search" value="{{ $inquirySearch ?? '' }}">
+            <input type="hidden" name="inquiry_status" value="{{ $inquiryStatus ?? '' }}">
+            <div><label for="job-search" class="form-label">Search careers</label><input id="job-search" name="job_search" type="search" value="{{ $jobSearch ?? '' }}" placeholder="Title, salary, or care summary" class="form-field"></div>
+            <div><label for="job-status" class="form-label">Visibility</label><select id="job-status" name="job_status" class="form-field"><option value="">All postings</option><option value="published" @selected(($jobStatus ?? '') === 'published')>Published</option><option value="draft" @selected(($jobStatus ?? '') === 'draft')>Draft</option></select></div>
+            <div class="flex gap-2"><button type="submit" class="secondary-action">Filter</button>@if(($jobSearch ?? '') !== '' || ($jobStatus ?? '') !== '')<a href="{{ route('admin.learning.alumni-jobs', array_filter(['inquiry_search' => $inquirySearch ?? null, 'inquiry_status' => $inquiryStatus ?? null])) }}" class="secondary-action">Clear</a>@endif</div>
+        </form>
+
         <div class="mt-5 divide-y divide-slate-100">
             @forelse ($jobs as $job)
+                @php
+                    $isEditingThis = (string) old('editing_career_id') === (string) $job->id && $careerEditErrors->any();
+                    $editMinDate = $job->estimated_start_date && $job->estimated_start_date->lt(today())
+                        ? $job->estimated_start_date->toDateString()
+                        : now()->toDateString();
+                @endphp
                 <article class="flex flex-col gap-4 py-5 first:pt-0 last:pb-0 lg:flex-row lg:items-center lg:justify-between">
                     <div class="min-w-0">
                         <div class="flex flex-wrap items-center gap-2">
@@ -122,39 +143,44 @@
                         <p class="mt-1 text-xs font-semibold {{ filled($job->sms_last_error) && ! $job->sms_sent_at ? 'text-rose-600' : 'text-slate-500' }}">{{ $job->smsStatusLabel() }}@if ($job->inquiries_count) · {{ $job->inquiries_count }} {{ str('inquiry')->plural($job->inquiries_count) }}@endif</p>
                     </div>
                     <div class="flex flex-wrap gap-2">
+                        @if ($job->canRetrySms())
+                            <form method="POST" action="{{ route('admin.learning.alumni-jobs.retry-sms', $job) }}" data-confirm="Retry sending Semaphore SMS for this career posting?">@csrf<button type="submit" class="secondary-action border-amber-200 text-amber-800 hover:bg-amber-50">Retry SMS</button></form>
+                        @endif
                         <button type="button" data-dashboard-dialog-open="career-edit-{{ $job->id }}" class="secondary-action inline-flex items-center gap-2"><x-dashboard-icon name="pencil" class="h-4 w-4" />Edit</button>
                         <form method="POST" action="{{ route('admin.learning.alumni-jobs.destroy', $job) }}" data-confirm="Remove this career?">@csrf @method('DELETE')<button type="submit" class="secondary-action border-red-200 text-red-700 hover:bg-red-50">Remove</button></form>
                     </div>
                 </article>
 
-                <dialog id="career-edit-{{ $job->id }}" data-dashboard-dialog class="career-form-dialog m-auto rounded-xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/45" aria-labelledby="career-edit-title-{{ $job->id }}">
+                <dialog id="career-edit-{{ $job->id }}" data-dashboard-dialog data-auto-open="{{ $isEditingThis ? 'true' : 'false' }}" class="career-form-dialog m-auto rounded-xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/45" aria-labelledby="career-edit-title-{{ $job->id }}">
                     <div class="flex shrink-0 items-start justify-between gap-4 border-b border-slate-200 bg-white px-6 py-4"><div><h2 id="career-edit-title-{{ $job->id }}" class="font-display text-xl font-bold text-slate-900">Edit career</h2><p class="mt-1 text-xs text-slate-500">Only privacy-approved care details are retained.</p></div><button type="button" data-dashboard-dialog-close class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50" aria-label="Close edit form"><x-dashboard-icon name="xmark" class="h-4 w-4" /></button></div>
                     <form method="POST" action="{{ route('admin.learning.alumni-jobs.update', $job) }}" class="p-6" data-dashboard-dialog-form data-career-sms-form data-submit-label="Updating career...">
                         @csrf @method('PATCH')
+                        <input type="hidden" name="editing_career_id" value="{{ $job->id }}">
                         <div class="career-form-layout">
                             <div class="space-y-4">
-                                <div><label for="job-title-{{ $job->id }}" class="form-label">Career title</label><input id="job-title-{{ $job->id }}" name="title" type="text" maxlength="160" value="{{ $job->title }}" required class="form-field" data-career-sms-field="title"></div>
+                                <div><label for="job-title-{{ $job->id }}" class="form-label">Career title</label><input id="job-title-{{ $job->id }}" name="title" type="text" maxlength="160" value="{{ $isEditingThis ? old('title', $job->title) : $job->title }}" required class="form-field" data-career-sms-field="title">@if($isEditingThis)@error('title', 'careerEdit')<p class="form-error">{{ $message }}</p>@enderror @endif</div>
                                 <div class="grid gap-4 sm:grid-cols-2">
-                                    <div><label for="job-salary-{{ $job->id }}" class="form-label">Estimated salary</label><input id="job-salary-{{ $job->id }}" name="estimated_salary" type="text" maxlength="80" value="{{ $job->estimated_salary }}" required class="form-field" data-career-sms-field="salary"></div>
-                                    <div><label for="job-start-{{ $job->id }}" class="form-label">Estimated start date</label><input id="job-start-{{ $job->id }}" name="estimated_start_date" type="date" min="{{ now()->toDateString() }}" value="{{ $job->estimated_start_date?->toDateString() }}" required class="form-field" data-career-sms-field="start"></div>
+                                    <div><label for="job-salary-{{ $job->id }}" class="form-label">Estimated salary</label><input id="job-salary-{{ $job->id }}" name="estimated_salary" type="text" maxlength="80" value="{{ $isEditingThis ? old('estimated_salary', $job->estimated_salary) : $job->estimated_salary }}" required class="form-field" data-career-sms-field="salary">@if($isEditingThis)@error('estimated_salary', 'careerEdit')<p class="form-error">{{ $message }}</p>@enderror @endif</div>
+                                    <div><label for="job-start-{{ $job->id }}" class="form-label">Estimated start date</label><input id="job-start-{{ $job->id }}" name="estimated_start_date" type="date" min="{{ $editMinDate }}" value="{{ $isEditingThis ? old('estimated_start_date', $job->estimated_start_date?->toDateString()) : $job->estimated_start_date?->toDateString() }}" required class="form-field" data-career-sms-field="start">@if($isEditingThis)@error('estimated_start_date', 'careerEdit')<p class="form-error">{{ $message }}</p>@enderror @endif</div>
                                 </div>
+                                <p class="text-xs text-slate-500">Provide at least one care detail: <strong class="text-slate-700">Patient age</strong>, <strong class="text-slate-700">Specific contraptions</strong>, or <strong class="text-slate-700">Condition summary</strong>.</p>
                                 <div class="grid gap-4 sm:grid-cols-3">
-                                    <div><label for="job-age-{{ $job->id }}" class="form-label">Patient age <span class="font-normal text-slate-400">(optional)</span></label><input id="job-age-{{ $job->id }}" name="patient_age" type="number" min="0" max="120" value="{{ $job->patient_age }}" class="form-field" data-career-sms-field="age"></div>
-                                    <div><label for="job-gender-{{ $job->id }}" class="form-label">Patient gender</label><select id="job-gender-{{ $job->id }}" name="patient_gender" required class="form-field" data-career-sms-field="gender"><option value="">Select gender</option>@foreach ($patientGenders as $value => $label)<option value="{{ $value }}" @selected($job->patient_gender === $value)>{{ $label }}</option>@endforeach</select></div>
-                                    <div><label for="job-mobility-{{ $job->id }}" class="form-label">Mobility status</label><select id="job-mobility-{{ $job->id }}" name="mobility_status" required class="form-field" data-career-sms-field="mobility"><option value="">Select mobility</option>@foreach ($mobilityStatuses as $value => $label)<option value="{{ $value }}" @selected($job->mobility_status === $value)>{{ $label }}</option>@endforeach</select></div>
+                                    <div><label for="job-age-{{ $job->id }}" class="form-label">Patient age</label><input id="job-age-{{ $job->id }}" name="patient_age" type="number" min="0" max="120" value="{{ $isEditingThis ? old('patient_age', $job->patient_age) : $job->patient_age }}" class="form-field" data-career-sms-field="age">@if($isEditingThis)@error('patient_age', 'careerEdit')<p class="form-error">{{ $message }}</p>@enderror @endif</div>
+                                    <div><label for="job-gender-{{ $job->id }}" class="form-label">Patient gender</label><select id="job-gender-{{ $job->id }}" name="patient_gender" required class="form-field" data-career-sms-field="gender"><option value="">Select gender</option>@foreach ($patientGenders as $value => $label)<option value="{{ $value }}" @selected(($isEditingThis ? old('patient_gender', $job->patient_gender) : $job->patient_gender) === $value)>{{ $label }}</option>@endforeach</select>@if($isEditingThis)@error('patient_gender', 'careerEdit')<p class="form-error">{{ $message }}</p>@enderror @endif</div>
+                                    <div><label for="job-mobility-{{ $job->id }}" class="form-label">Mobility status</label><select id="job-mobility-{{ $job->id }}" name="mobility_status" required class="form-field" data-career-sms-field="mobility"><option value="">Select mobility</option>@foreach ($mobilityStatuses as $value => $label)<option value="{{ $value }}" @selected(($isEditingThis ? old('mobility_status', $job->mobility_status) : $job->mobility_status) === $value)>{{ $label }}</option>@endforeach</select>@if($isEditingThis)@error('mobility_status', 'careerEdit')<p class="form-error">{{ $message }}</p>@enderror @endif</div>
                                 </div>
-                                <div><label for="job-contraptions-{{ $job->id }}" class="form-label">Specific contraptions <span class="font-normal text-slate-400">(optional)</span></label><input id="job-contraptions-{{ $job->id }}" name="specific_contraptions" value="{{ $job->specific_contraptions }}" maxlength="255" class="form-field"></div>
-                                <div><label for="job-condition-{{ $job->id }}" class="form-label">Condition summary <span class="font-normal text-slate-400">(optional)</span></label><textarea id="job-condition-{{ $job->id }}" name="condition_summary" rows="3" maxlength="500" class="form-field">{{ $job->condition_summary }}</textarea></div>
+                                <div><label for="job-contraptions-{{ $job->id }}" class="form-label">Specific contraptions</label><input id="job-contraptions-{{ $job->id }}" name="specific_contraptions" value="{{ $isEditingThis ? old('specific_contraptions', $job->specific_contraptions) : $job->specific_contraptions }}" maxlength="255" class="form-field">@if($isEditingThis)@error('specific_contraptions', 'careerEdit')<p class="form-error">{{ $message }}</p>@enderror @endif</div>
+                                <div><label for="job-condition-{{ $job->id }}" class="form-label">Condition summary</label><textarea id="job-condition-{{ $job->id }}" name="condition_summary" rows="3" maxlength="500" class="form-field">{{ $isEditingThis ? old('condition_summary', $job->condition_summary) : $job->condition_summary }}</textarea>@if($isEditingThis)@error('condition_summary', 'careerEdit')<p class="form-error">{{ $message }}</p>@enderror @endif</div>
                             </div>
                             <div class="space-y-4">
-                                <label class="flex items-start gap-3 rounded-lg border border-purple-100 bg-purple-50 p-4 text-sm text-slate-700"><input type="checkbox" name="is_published" value="1" @checked($job->is_published) class="mt-0.5 h-4 w-4 rounded border-slate-300 text-purple-700 focus:ring-purple-500"><span><span class="block font-bold text-slate-900">Published for alumni</span><span class="mt-1 block leading-5">Uncheck to return this career to draft review.</span></span></label>
+                                <label class="flex items-start gap-3 rounded-lg border border-purple-100 bg-purple-50 p-4 text-sm text-slate-700"><input type="checkbox" name="is_published" value="1" @checked($isEditingThis ? (bool) old('is_published') : $job->is_published) class="mt-0.5 h-4 w-4 rounded border-slate-300 text-purple-700 focus:ring-purple-500"><span><span class="block font-bold text-slate-900">Published for alumni</span><span class="mt-1 block leading-5">Uncheck to return this career to draft review.</span></span></label>
                                 <div class="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-4">
                                     <p class="text-sm font-bold text-slate-900">Graduate SMS</p>
                                     <p class="text-xs leading-5 {{ filled($job->sms_last_error) && ! $job->sms_sent_at ? 'font-semibold text-rose-600' : 'text-slate-500' }}">{{ $job->smsStatusLabel() }}</p>
                                     @include('admin.learning.partials.career-sms-preview', ['opportunity' => $job])
                                     @unless($job->sms_sent_at)
-                                        <label class="flex items-start gap-3 text-sm text-slate-700"><input type="checkbox" name="sms_send_immediately" value="1" @checked($job->sms_mode === \App\Models\CareerOpportunity::SMS_IMMEDIATE) class="mt-0.5 h-4 w-4 rounded border-slate-300 text-purple-700 focus:ring-purple-500"><span><span class="block font-bold text-slate-900">Send SMS immediately (priority)</span><span class="mt-1 block leading-5">Text senior alumni through Semaphore’s priority queue when published. Priority SMS costs 2 credits per 160-character segment; longer messages use more credits.</span></span></label>
-                                        <div><label for="job-sms-{{ $job->id }}" class="form-label">Or schedule SMS date and time</label><input id="job-sms-{{ $job->id }}" name="sms_scheduled_at" type="datetime-local" min="{{ now()->format('Y-m-d\\TH:i') }}" value="{{ $job->sms_scheduled_at?->format('Y-m-d\\TH:i') }}" class="form-field"></div>
+                                        <label class="flex items-start gap-3 text-sm text-slate-700"><input type="checkbox" name="sms_send_immediately" value="1" @checked($isEditingThis ? (bool) old('sms_send_immediately') : $job->sms_mode === \App\Models\CareerOpportunity::SMS_IMMEDIATE) class="mt-0.5 h-4 w-4 rounded border-slate-300 text-purple-700 focus:ring-purple-500"><span><span class="block font-bold text-slate-900">Send SMS immediately (priority)</span><span class="mt-1 block leading-5">Text senior alumni through Semaphore’s priority queue when published. Priority SMS costs 2 credits per 160-character segment; longer messages use more credits.</span></span></label>
+                                        <div><label for="job-sms-{{ $job->id }}" class="form-label">Or schedule SMS date and time</label><input id="job-sms-{{ $job->id }}" name="sms_scheduled_at" type="datetime-local" min="{{ now()->format('Y-m-d\\TH:i') }}" value="{{ $isEditingThis ? old('sms_scheduled_at') : $job->sms_scheduled_at?->format('Y-m-d\\TH:i') }}" class="form-field">@if($isEditingThis)@error('sms_scheduled_at', 'careerEdit')<p class="form-error">{{ $message }}</p>@enderror @endif</div>
                                     @endunless
                                 </div>
                             </div>
@@ -173,8 +199,26 @@
     <section class="dashboard-panel" aria-labelledby="career-applications-title">
         <div class="flex flex-col gap-3 border-b border-slate-200 pb-5 sm:flex-row sm:items-end sm:justify-between">
             <div><p class="dashboard-section-kicker">Alumni applications</p><h2 id="career-applications-title" class="dashboard-section-title text-xl">Career applications</h2></div>
-            <span class="text-sm text-slate-500">{{ $inquiries->total() }} total records</span>
+            <span class="text-sm text-slate-500">{{ $inquiries->total() }} total records @if(($pendingCertCount ?? 0) > 0)· <strong class="text-amber-700">{{ $pendingCertCount }} certificate {{ str('review')->plural($pendingCertCount) }} pending</strong>@endif</span>
         </div>
+
+        <form method="GET" action="{{ route('admin.learning.alumni-jobs') }}" class="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_13rem_auto] sm:items-end">
+            <input type="hidden" name="job_search" value="{{ $jobSearch ?? '' }}">
+            <input type="hidden" name="job_status" value="{{ $jobStatus ?? '' }}">
+            <div><label for="inquiry-search" class="form-label">Search applications</label><input id="inquiry-search" name="inquiry_search" type="search" value="{{ $inquirySearch ?? '' }}" placeholder="Applicant name, email, contact, or career" class="form-field"></div>
+            <div>
+                <label for="inquiry-status-filter" class="form-label">Status filter</label>
+                <select id="inquiry-status-filter" name="inquiry_status" class="form-field">
+                    <option value="">All applications</option>
+                    <option value="cert_pending" @selected(($inquiryStatus ?? '') === 'cert_pending')>Certificate under review</option>
+                    @foreach ($inquiryStatuses as $statusValue => $statusLabel)
+                        <option value="{{ $statusValue }}" @selected(($inquiryStatus ?? '') === $statusValue)>{{ $statusLabel }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="flex gap-2"><button type="submit" class="secondary-action">Filter</button>@if(($inquirySearch ?? '') !== '' || ($inquiryStatus ?? '') !== '')<a href="{{ route('admin.learning.alumni-jobs', array_filter(['job_search' => $jobSearch ?? null, 'job_status' => $jobStatus ?? null])) }}" class="secondary-action">Clear</a>@endif</div>
+        </form>
+
         <div class="mt-5 overflow-x-auto">
             <table class="min-w-full text-left text-sm">
                 <thead class="border-b border-slate-200 text-xs uppercase text-slate-500">
@@ -193,7 +237,11 @@
                     @forelse ($inquiries as $inquiry)
                         <tr>
                             <td class="px-3 py-4">
-                                <p class="font-bold text-slate-900">{{ $inquiry->name }}</p>
+                                @if ($inquiry->graduate)
+                                    <a href="{{ route('admin.alumni.show', $inquiry->graduate) }}" class="font-bold text-slate-900 hover:text-purple-700 hover:underline">{{ $inquiry->name }}</a>
+                                @else
+                                    <p class="font-bold text-slate-900">{{ $inquiry->name }}</p>
+                                @endif
                                 <p class="mt-1 text-xs text-slate-500">{{ $inquiry->email }}</p>
                             </td>
                             <td class="px-3 py-4 font-semibold text-slate-800">{{ $inquiry->opportunity?->listingTitle() ?? 'Removed career' }}</td>
@@ -291,9 +339,24 @@
                                 <p class="mt-3 text-sm leading-6 text-slate-700"><span class="font-bold text-slate-900">Certificate remarks:</span> {{ $inquiry->certificate_admin_notes }}</p>
                             @endif
                             @if ($inquiry->certificateIsPendingReview())
-                                <div class="mt-4 flex flex-wrap gap-2">
-                                    <form method="POST" action="{{ route('admin.learning.alumni-jobs.inquiries.certificate.update', ['careerInquiry' => $inquiry, 'inquiry_page' => $inquiries->currentPage()]) }}" data-confirm="Approve this placement certificate and award the career?">@csrf @method('PATCH')<input type="hidden" name="career_inquiry_id" value="{{ $inquiry->id }}"><input type="hidden" name="certificate_status" value="approved"><button type="submit" class="secondary-action border-emerald-200 text-emerald-700 hover:bg-emerald-50 inline-flex items-center gap-1"><x-dashboard-icon name="award" class="h-4 w-4" />Award career</button></form>
-                                    <form method="POST" action="{{ route('admin.learning.alumni-jobs.inquiries.certificate.update', ['careerInquiry' => $inquiry, 'inquiry_page' => $inquiries->currentPage()]) }}" data-confirm="Return this certificate for resubmission?">@csrf @method('PATCH')<input type="hidden" name="career_inquiry_id" value="{{ $inquiry->id }}"><input type="hidden" name="certificate_status" value="rejected"><button type="submit" class="secondary-action border-red-200 text-red-700 hover:bg-red-50 inline-flex items-center gap-1"><x-dashboard-icon name="xmark" class="h-4 w-4" />Return certificate</button></form>
+                                <div class="mt-4 space-y-3 border-t border-slate-200 pt-4">
+                                    <form method="POST" action="{{ route('admin.learning.alumni-jobs.inquiries.certificate.update', ['careerInquiry' => $inquiry, 'inquiry_page' => $inquiries->currentPage()]) }}" data-confirm="Approve this placement certificate and award the career?">
+                                        @csrf @method('PATCH')
+                                        <input type="hidden" name="career_inquiry_id" value="{{ $inquiry->id }}">
+                                        <input type="hidden" name="certificate_status" value="approved">
+                                        <button type="submit" class="secondary-action border-emerald-200 text-emerald-700 hover:bg-emerald-50 inline-flex items-center gap-1"><x-dashboard-icon name="award" class="h-4 w-4" />Award career</button>
+                                    </form>
+                                    <form method="POST" action="{{ route('admin.learning.alumni-jobs.inquiries.certificate.update', ['careerInquiry' => $inquiry, 'inquiry_page' => $inquiries->currentPage()]) }}" class="space-y-2" data-confirm="Return this certificate for resubmission?">
+                                        @csrf @method('PATCH')
+                                        <input type="hidden" name="career_inquiry_id" value="{{ $inquiry->id }}">
+                                        <input type="hidden" name="certificate_status" value="rejected">
+                                        <div>
+                                            <label for="cert-notes-{{ $inquiry->id }}" class="form-label">Return remarks <span class="font-normal text-slate-400">(optional, shown to alumni)</span></label>
+                                            <textarea id="cert-notes-{{ $inquiry->id }}" name="certificate_admin_notes" rows="2" maxlength="1000" class="form-field" placeholder="Explain what needs correction before resubmitting">{{ (string) old('career_inquiry_id') === (string) $inquiry->id ? old('certificate_admin_notes', $inquiry->certificate_admin_notes) : $inquiry->certificate_admin_notes }}</textarea>
+                                            @error('certificate_admin_notes')<p class="form-error">{{ $message }}</p>@enderror
+                                        </div>
+                                        <button type="submit" class="secondary-action border-red-200 text-red-700 hover:bg-red-50 inline-flex items-center gap-1"><x-dashboard-icon name="xmark" class="h-4 w-4" />Return certificate</button>
+                                    </form>
                                 </div>
                             @endif
                         </div>
@@ -335,7 +398,7 @@
                 <tbody class="divide-y divide-slate-100">
                     @forelse ($alumniRoster as $alumni)
                         @php($profile = $alumni->alumniProfile)
-                        <tr><td class="px-3 py-4 font-bold text-slate-900">{{ $alumni->name }}</td><td class="px-3 py-4 text-slate-600">{{ $alumni->email }}</td><td class="px-3 py-4"><span class="rounded-full px-2.5 py-1 text-xs font-bold {{ $profile?->is_available_for_duty ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600' }}">{{ $profile?->is_available_for_duty ? 'Available for Duty' : 'Unavailable' }}</span></td><td class="px-3 py-4 text-slate-500">{{ $profile?->availability_updated_at?->diffForHumans() ?? 'Not updated' }}</td></tr>
+                        <tr><td class="px-3 py-4 font-bold text-slate-900"><a href="{{ route('admin.alumni.show', $alumni) }}" class="hover:text-purple-700 hover:underline">{{ $alumni->name }}</a></td><td class="px-3 py-4 text-slate-600">{{ $alumni->email }}</td><td class="px-3 py-4"><span class="rounded-full px-2.5 py-1 text-xs font-bold {{ $profile?->is_available_for_duty ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600' }}">{{ $profile?->is_available_for_duty ? 'Available for Duty' : 'Unavailable' }}</span></td><td class="px-3 py-4 text-slate-500">{{ $profile?->availability_updated_at?->diffForHumans() ?? 'Not updated' }}</td></tr>
                     @empty
                         <tr><td colspan="4" class="px-3 py-10 text-center text-slate-500">No alumni accounts yet.</td></tr>
                     @endforelse

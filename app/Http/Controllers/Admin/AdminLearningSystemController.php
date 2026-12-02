@@ -219,9 +219,11 @@ class AdminLearningSystemController extends Controller
             if ($user && $validated['learning_status'] === EnrollmentApplication::LEARNING_GRADUATED) {
                 // Graduation unlocks Career Hub on the same trainee account.
                 // Normalize old alumni-role records without replacing credentials or history.
+                $updates = ['trainee_status' => EnrollmentApplication::LEARNING_GRADUATED];
                 if ($user->role === 'alumni') {
-                    $user->update(['role' => 'trainee']);
+                    $updates['role'] = 'trainee';
                 }
+                $user->forceFill($updates)->save();
                 $user->notifications()
                     ->where('type', LmsQuizPublished::class)
                     ->delete();
@@ -231,6 +233,7 @@ class AdminLearningSystemController extends Controller
                 ]);
             } elseif ($user && $previousStatus === EnrollmentApplication::LEARNING_GRADUATED
                 && $validated['learning_status'] !== EnrollmentApplication::LEARNING_GRADUATED) {
+                $user->forceFill(['trainee_status' => $validated['learning_status']])->save();
                 $user->alumniProfile()->update([
                     'is_available_for_duty' => false,
                     'availability_updated_at' => now(),
