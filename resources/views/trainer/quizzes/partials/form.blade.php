@@ -276,11 +276,11 @@
                             </div>
                             <div class="lms-field">
                                 <label for="question-{{ $questionIndex }}-points">Points</label>
-                                <input id="question-{{ $questionIndex }}-points" type="number" name="questions[{{ $questionIndex }}][points]" value="{{ data_get($question, 'points', 1) }}" min="1" max="100" required>
+                                <input id="question-{{ $questionIndex }}-points" type="number" name="questions[{{ $questionIndex }}][points]" value="{{ data_get($question, 'points', 1) }}" min="0.25" max="100" step="0.25" required>
                             </div>
                             <div class="lms-field lms-field-wide">
                                 <label for="question-{{ $questionIndex }}-prompt">Question / Activity Instructions</label>
-                                <textarea id="question-{{ $questionIndex }}-prompt" name="questions[{{ $questionIndex }}][prompt]" rows="3" maxlength="2000" required placeholder="Example: Create a DOCX or PDF file answering: Tell me about yourself and your caregiving background.">{{ data_get($question, 'prompt') }}</textarea>
+                                <textarea id="question-{{ $questionIndex }}-prompt" name="questions[{{ $questionIndex }}][prompt]" rows="3" maxlength="2000" required placeholder="Example: Enumerate the 5 steps of hand hygiene, or upload a completed PDF or image activity sheet.">{{ data_get($question, 'prompt') }}</textarea>
                             </div>
                         </div>
                         <fieldset class="lms-option-fieldset" @if(in_array($questionType, ['file_upload', 'enumeration'], true)) hidden @endif>
@@ -327,8 +327,8 @@
             <input type="hidden" name="questions[__INDEX__][id]" value="">
             <div class="lms-form-grid">
                 <div class="lms-field"><label for="question-__INDEX__-type">Question type</label><select id="question-__INDEX__-type" name="questions[__INDEX__][type]" data-question-type><option value="multiple_choice">Multiple choice</option><option value="true_false">True or false</option><option value="file_upload">Activity Document (PDF or image)</option><option value="enumeration">Enumeration / Written Activity</option></select></div>
-                <div class="lms-field"><label for="question-__INDEX__-points">Points</label><input id="question-__INDEX__-points" type="number" name="questions[__INDEX__][points]" value="1" min="1" max="100" required></div>
-                <div class="lms-field lms-field-wide"><label for="question-__INDEX__-prompt">Question / Activity Instructions</label><textarea id="question-__INDEX__-prompt" name="questions[__INDEX__][prompt]" rows="3" maxlength="2000" required placeholder="Example: Create a DOCX or PDF file answering: Tell me about yourself and your caregiving background."></textarea></div>
+                <div class="lms-field"><label for="question-__INDEX__-points">Points</label><input id="question-__INDEX__-points" type="number" name="questions[__INDEX__][points]" value="1" min="0.25" max="100" step="0.25" required></div>
+                <div class="lms-field lms-field-wide"><label for="question-__INDEX__-prompt">Question / Activity Instructions</label><textarea id="question-__INDEX__-prompt" name="questions[__INDEX__][prompt]" rows="3" maxlength="2000" required placeholder="Example: Enumerate the 5 steps of hand hygiene, or upload a completed PDF or image activity sheet."></textarea></div>
             </div>
             <fieldset class="lms-option-fieldset">
                 <legend>Answer options</legend>

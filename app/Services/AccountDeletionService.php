@@ -82,6 +82,21 @@ class AccountDeletionService
             $storageFiles = $storageFiles->merge(
                 $app->paymentTransactions()->pluck('receipt_proof_path')->filter()
             );
+
+            $storageFiles = $storageFiles->merge(
+                $app->quizAttempts()->get()->flatMap(fn (QuizAttempt $attempt): array => $attempt->storedFilePaths())
+            );
+        }
+
+        if ($accountRole === 'trainer') {
+            $trainerQuizIds = Quiz::where('trainer_id', $user->id)->pluck('id');
+            if ($trainerQuizIds->isNotEmpty()) {
+                $storageFiles = $storageFiles->merge(
+                    QuizAttempt::whereIn('quiz_id', $trainerQuizIds)
+                        ->get()
+                        ->flatMap(fn (QuizAttempt $attempt): array => $attempt->storedFilePaths())
+                );
+            }
         }
 
         $officialFiles = collect();

@@ -594,6 +594,12 @@ Route::middleware('throttle:global-web')->group(function () {
                 Route::get('/learning/quizzes/{quiz}/results', [AdminQuizController::class, 'results'])
                     ->middleware(['permission:quizzes.manage', 'permission:grades.view'])
                     ->name('learning.quizzes.results');
+                Route::get('/learning/quizzes/{quiz}/attempts/{attempt}', [AdminQuizController::class, 'showAttempt'])
+                    ->middleware(['permission:quizzes.manage', 'permission:grades.view'])
+                    ->name('learning.quizzes.attempts.show');
+                Route::patch('/learning/quizzes/{quiz}/attempts/{attempt}/grade', [AdminQuizController::class, 'gradeAttempt'])
+                    ->middleware(['permission:quizzes.manage', 'permission:grades.view', 'throttle:sensitive-mutation'])
+                    ->name('learning.quizzes.attempts.grade');
                 Route::get('/learning/quizzes/{quiz}/attempts/{attempt}/download/{question}', [AdminQuizController::class, 'downloadAttemptSubmission'])
                     ->middleware(['permission:quizzes.manage', 'permission:grades.view'])
                     ->name('learning.quizzes.attempts.download');
@@ -911,6 +917,12 @@ Route::middleware('throttle:global-web')->group(function () {
                 Route::get('/quizzes/{quiz}/results', [TrainerQuizController::class, 'results'])
                     ->middleware(['permission:quizzes.manage', 'permission:grades.view'])
                     ->name('quizzes.results');
+                Route::get('/quizzes/{quiz}/attempts/{attempt}', [TrainerQuizController::class, 'showAttempt'])
+                    ->middleware(['permission:quizzes.manage', 'permission:grades.view'])
+                    ->name('quizzes.attempts.show');
+                Route::patch('/quizzes/{quiz}/attempts/{attempt}/grade', [TrainerQuizController::class, 'gradeAttempt'])
+                    ->middleware(['permission:quizzes.manage', 'permission:grades.view', 'throttle:sensitive-mutation'])
+                    ->name('quizzes.attempts.grade');
                 Route::get('/quizzes/{quiz}/attempts/{attempt}/download/{question}', [TrainerQuizController::class, 'downloadAttemptSubmission'])
                     ->middleware(['permission:quizzes.manage', 'permission:grades.view'])
                     ->name('quizzes.attempts.download');

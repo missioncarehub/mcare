@@ -308,12 +308,12 @@
             <article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                 <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Total Submissions</span>
                 <strong class="mt-2 block text-2xl font-bold text-slate-900">{{ number_format($submissionsSummary['total'] ?? 0) }}</strong>
-                <small class="text-xs text-slate-500">Graded attempts across all quizzes</small>
+                <small class="text-xs text-slate-500">{{ ($submissionsSummary['pending_review'] ?? 0) > 0 ? (($submissionsSummary['pending_review'] ?? 0).' awaiting review') : 'Submitted attempts across all quizzes' }}</small>
             </article>
             <article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                 <span class="text-xs font-bold uppercase tracking-wider text-sky-700">Average Score</span>
                 <strong class="mt-2 block text-2xl font-bold text-sky-950">{{ ($submissionsSummary['average'] ?? null) !== null ? number_format((float) $submissionsSummary['average'], 1).'%' : '—' }}</strong>
-                <small class="text-xs text-slate-500">Overall cohort performance</small>
+                <small class="text-xs text-slate-500">Graded cohort performance</small>
             </article>
             <article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                 <span class="text-xs font-bold uppercase tracking-wider text-emerald-700">Passed</span>
@@ -321,9 +321,9 @@
                 <small class="text-xs text-slate-500">{{ ($submissionsSummary['total'] ?? 0) > 0 ? number_format((($submissionsSummary['passed'] ?? 0) / $submissionsSummary['total']) * 100, 1) : 0 }}% pass rate</small>
             </article>
             <article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                <span class="text-xs font-bold uppercase tracking-wider text-rose-700">Needs Review / Failed</span>
-                <strong class="mt-2 block text-2xl font-bold text-rose-950">{{ number_format($submissionsSummary['failed'] ?? 0) }}</strong>
-                <small class="text-xs text-slate-500">Below passing threshold</small>
+                <span class="text-xs font-bold uppercase tracking-wider text-rose-700">Pending Review / Failed</span>
+                <strong class="mt-2 block text-2xl font-bold text-rose-950">{{ number_format(($submissionsSummary['pending_review'] ?? 0) + ($submissionsSummary['failed'] ?? 0)) }}</strong>
+                <small class="text-xs text-slate-500">{{ $submissionsSummary['pending_review'] ?? 0 }} pending · {{ $submissionsSummary['failed'] ?? 0 }} failed</small>
             </article>
         </div>
 
@@ -347,6 +347,7 @@
                 <label class="mb-2 block text-xs font-bold uppercase text-slate-500">Result</label>
                 <select name="result" class="form-field">
                     <option value="">All results</option>
+                    <option value="pending_review" @selected(($filters['result'] ?? '') === 'pending_review')>Pending review</option>
                     <option value="passed" @selected(($filters['result'] ?? '') === 'passed')>Passed</option>
                     <option value="failed" @selected(($filters['result'] ?? '') === 'failed')>Failed</option>
                 </select>
@@ -424,11 +425,20 @@
                                 <p class="text-[11px] text-slate-400">{{ $submission->submitted_at?->format('g:i A') ?? '' }}</p>
                             </td>
                             <td>
-                                <p class="text-sm font-bold text-slate-950">{{ $submission->score }} / {{ $submission->total_questions }}</p>
-                                <p class="text-xs text-slate-500">{{ number_format((float) $submission->score_percent, 1) }}%</p>
+                                @php
+                                    $isPendingReview = $submission->isPendingReview();
+                                    $submittedFiles = $submission->submittedFiles();
+                                    $submittedTexts = $submission->submittedTexts();
+                                @endphp
+                                <p class="text-sm font-bold text-slate-950">{{ number_format((float) $submission->earned_points, 1) }} / {{ number_format((float) $submission->total_points, 1) }} pts</p>
+                                <p class="text-xs text-slate-500">{{ $isPendingReview ? 'Pending check' : number_format((float) $submission->score_percent, 1).'%' }}</p>
                             </td>
                             <td>
-                                @if($submission->passed)
+                                @if($isPendingReview)
+                                    <span class="dashboard-pill bg-amber-50 text-amber-800 ring-amber-200">
+                                        Pending review
+                                    </span>
+                                @elseif($submission->passed)
                                     <span class="dashboard-pill bg-emerald-50 text-emerald-700 ring-emerald-100">
                                         Passed
                                     </span>
@@ -437,11 +447,13 @@
                                         Failed
                                     </span>
                                 @endif
-                                @php
-                                    $submittedFiles = collect($submission->answers ?? [])->filter(fn ($ans) => is_array($ans) && ($ans['type'] ?? null) === 'file');
-                                @endphp
-                                @if($submittedFiles->isNotEmpty())
+                                @if($submittedTexts->isNotEmpty() || $submittedFiles->isNotEmpty())
                                     <div class="mt-1 flex flex-wrap gap-1">
+                                        @if($submittedTexts->isNotEmpty())
+                                            <span class="inline-flex items-center rounded bg-sky-50 px-1.5 py-0.5 text-[10px] font-bold text-sky-800 ring-1 ring-sky-200">
+                                                {{ $submittedTexts->count() }} written
+                                            </span>
+                                        @endif
                                         @foreach($submittedFiles as $qId => $fileAnswer)
                                             <a href="{{ route('admin.learning.quizzes.attempts.download', ['quiz' => $quiz, 'attempt' => $submission, 'question' => $qId]) }}"
                                                class="inline-flex items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 hover:bg-slate-200"
@@ -455,9 +467,14 @@
                             </td>
                             <td>
                                 @if($quiz)
-                                    <a href="{{ route('admin.learning.quizzes.results', $quiz) }}" class="secondary-action !min-h-9 !px-3 text-xs">
-                                        View quiz results
-                                    </a>
+                                    <div class="flex flex-wrap items-center gap-1.5">
+                                        <a href="{{ route('admin.learning.quizzes.attempts.show', [$quiz, $submission]) }}" class="{{ $isPendingReview ? 'primary-action' : 'secondary-action' }} !min-h-9 !px-3 text-xs">
+                                            {{ $isPendingReview ? 'Check & grade' : 'Inspect' }}
+                                        </a>
+                                        <a href="{{ route('admin.learning.quizzes.results', $quiz) }}" class="secondary-action !min-h-9 !px-3 text-xs">
+                                            Quiz results
+                                        </a>
+                                    </div>
                                 @endif
                             </td>
                         </tr>

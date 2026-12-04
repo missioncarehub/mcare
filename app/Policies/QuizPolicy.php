@@ -84,9 +84,19 @@ class QuizPolicy
 
     private function trainerOwns(User $user, Quiz $quiz): bool
     {
-        return $user->hasRole('trainer')
-            && $user->hasPermissionTo('quizzes.manage')
-            && (int) $quiz->trainer_id === $user->getKey();
+        if (! ($user->hasRole('trainer') && $user->hasPermissionTo('quizzes.manage'))) {
+            return false;
+        }
+
+        if ((int) $quiz->trainer_id === $user->getKey()) {
+            return true;
+        }
+
+        $batchTrainerId = $quiz->relationLoaded('batch')
+            ? $quiz->batch?->trainer_id
+            : $quiz->batch()->value('trainer_id');
+
+        return $batchTrainerId !== null && (int) $batchTrainerId === $user->getKey();
     }
 
     private function approvedApplicationFor(User $user): ?EnrollmentApplication

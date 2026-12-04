@@ -310,16 +310,19 @@ class TrainerDashboardController extends Controller
             ->groupBy('enrollment_application_id')
             ->map(fn ($progress) => $progress->keyBy('training_submodule_id'));
         $quizzes = $module->quizzes()->with(['questions', 'attempts.application', 'trainingSubmodule'])->get();
-        $gradedAttempts = $quizzes
+        $allSubmittedAttempts = $quizzes
             ->flatMap(fn ($quiz) => $quiz->attempts)
+            ->filter(fn ($attempt): bool => $attempt->isSubmitted());
+        $gradedAttempts = $allSubmittedAttempts
             ->where('status', QuizAttempt::STATUS_GRADED)
             ->filter(fn ($attempt): bool => $attempt->score_percent !== null);
         $quizScoreSummary = [
             'quiz_count' => $quizzes->count(),
-            'submission_count' => $gradedAttempts->count(),
+            'submission_count' => $allSubmittedAttempts->count(),
             'average_score' => $gradedAttempts->isEmpty() ? null : round((float) $gradedAttempts->avg('score_percent'), 2),
             'passed_count' => $gradedAttempts->where('passed', true)->count(),
-            'needs_review_count' => $gradedAttempts->where('passed', false)->count(),
+            'needs_review_count' => $allSubmittedAttempts->where('status', QuizAttempt::STATUS_PENDING_REVIEW)->count()
+                + $gradedAttempts->where('passed', false)->count(),
         ];
         $assessmentSummaryByApp = $trainees->mapWithKeys(fn (EnrollmentApplication $trainee) => [
             $trainee->id => $assessments->summary($module, $trainee),

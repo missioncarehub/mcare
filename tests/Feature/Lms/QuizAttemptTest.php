@@ -538,7 +538,10 @@ class QuizAttemptTest extends TestCase
             ->assertSee('type="file"', false)
             ->assertSee('PDF or image');
 
-        $pdfFile = \Illuminate\Http\UploadedFile::fake()->create('My_Activity.pdf', 100, 'application/pdf');
+        $pdfFile = \Illuminate\Http\UploadedFile::fake()->createWithContent(
+            'My_Activity.pdf',
+            "%PDF-1.4\n1 0 obj<< /Type /Catalog >>endobj\ntrailer<<>>\n%%EOF"
+        );
 
         $this->actingAs($trainee)
             ->post(route('trainee.quiz-attempts.submit', $attempt), [
@@ -549,14 +552,15 @@ class QuizAttemptTest extends TestCase
             ->assertRedirect(route('trainee.quiz-attempts.result', $attempt));
 
         $attempt->refresh();
-        $this->assertSame('graded', $attempt->status);
-        $this->assertEquals(10.0, (float) $attempt->earned_points);
-        $this->assertEquals(100.0, (float) $attempt->score_percent);
-        $this->assertTrue($attempt->passed);
+        $this->assertSame(QuizAttempt::STATUS_PENDING_REVIEW, $attempt->status);
+        $this->assertEquals(0.0, (float) $attempt->earned_points);
+        $this->assertEquals(10.0, (float) $attempt->total_points);
+        $this->assertFalse($attempt->passed);
 
         $this->actingAs($trainee)
             ->get(route('trainee.quiz-attempts.result', $attempt))
             ->assertOk()
+            ->assertSee('Awaiting trainer review')
             ->assertSee('My_Activity.pdf')
             ->assertSee(route('trainee.quiz-attempts.download', ['attempt' => $attempt, 'question' => $fileQuestion->id]));
 
@@ -564,14 +568,29 @@ class QuizAttemptTest extends TestCase
             ->get(route('trainee.quiz-attempts.download', ['attempt' => $attempt, 'question' => $fileQuestion->id]));
 
         $download->assertOk()
-            ->assertHeader('Content-Disposition', 'attachment; filename=My_Activity.pdf');
+            ->assertHeader('Content-Disposition', 'attachment; filename=My_Activity.pdf')
+            ->assertHeader('X-Content-Type-Options', 'nosniff')
+            ->assertHeader('Content-Security-Policy', 'sandbox');
 
-        // Trainer can also download the student's submission from quiz results
+        // Trainer can also download the student's submission and grade it
         $trainerDownload = $this->actingAs($trainer)
             ->get(route('trainer.quizzes.attempts.download', ['quiz' => $quiz, 'attempt' => $attempt, 'question' => $fileQuestion->id]));
 
         $trainerDownload->assertOk()
             ->assertHeader('Content-Disposition', 'attachment; filename=My_Activity.pdf');
+
+        $this->actingAs($trainer)
+            ->patch(route('trainer.quizzes.attempts.grade', [$quiz, $attempt]), [
+                'scores' => [$fileQuestion->id => 10],
+                'question_feedback' => [$fileQuestion->id => 'Complete and accurate activity sheet.'],
+            ])
+            ->assertRedirect(route('trainer.quizzes.attempts.show', [$quiz, $attempt]));
+
+        $attempt->refresh();
+        $this->assertSame(QuizAttempt::STATUS_GRADED, $attempt->status);
+        $this->assertEquals(10.0, (float) $attempt->earned_points);
+        $this->assertEquals(100.0, (float) $attempt->score_percent);
+        $this->assertTrue($attempt->passed);
     }
 
     public function test_trainee_cannot_submit_docx_activity_file(): void

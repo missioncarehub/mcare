@@ -59,6 +59,22 @@ class QuizQuestion extends Model
         return $this->type === self::TYPE_ENUMERATION;
     }
 
+    public function requiresManualGrading(): bool
+    {
+        return $this->isFileUpload() || $this->isEnumeration();
+    }
+
+    public function typeLabel(): string
+    {
+        return match ($this->type) {
+            self::TYPE_MULTIPLE_CHOICE => 'Multiple choice',
+            self::TYPE_TRUE_FALSE => 'True or false',
+            self::TYPE_FILE_UPLOAD => 'Activity document',
+            self::TYPE_ENUMERATION => 'Enumeration / written',
+            default => ucfirst(str_replace('_', ' ', (string) $this->type)),
+        };
+    }
+
     public function requiresOptions(): bool
     {
         return in_array($this->type, [self::TYPE_MULTIPLE_CHOICE, self::TYPE_TRUE_FALSE], true);

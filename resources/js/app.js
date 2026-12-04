@@ -1672,11 +1672,26 @@ document.addEventListener('DOMContentLoaded', () => {
         let remainingSeconds = remainingValue === 'unlimited' ? null : Number(remainingValue || 0);
         let autoSubmitted = false;
 
+        const isQuestionAnswered = (question) => {
+            if (question.querySelector('input[type="radio"]:checked')) {
+                return true;
+            }
+            const textarea = question.querySelector('textarea');
+            if (textarea && textarea.value.trim() !== '') {
+                return true;
+            }
+            const fileInput = question.querySelector('input[type="file"]');
+            if (fileInput && fileInput.files && fileInput.files.length > 0) {
+                return true;
+            }
+            return false;
+        };
+
         const updateAnswerProgress = () => {
-            const answered = questions.filter((question) => question.querySelector('input[type="radio"]:checked')).length;
+            const answered = questions.filter(isQuestionAnswered).length;
             if (progress) progress.textContent = `${answered} of ${questions.length} answered`;
             questions.forEach((question, index) => {
-                jumps[index]?.classList.toggle('is-answered', Boolean(question.querySelector('input[type="radio"]:checked')));
+                jumps[index]?.classList.toggle('is-answered', isQuestionAnswered(question));
             });
         };
 
@@ -1717,6 +1732,7 @@ document.addEventListener('DOMContentLoaded', () => {
         };
 
         form?.addEventListener('change', updateAnswerProgress);
+        form?.addEventListener('input', updateAnswerProgress);
         updateAnswerProgress();
         tick();
     });

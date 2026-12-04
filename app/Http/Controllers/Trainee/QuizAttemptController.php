@@ -7,13 +7,15 @@ use App\Http\Controllers\Controller;
 use App\Models\AdminActivityLog;
 use App\Models\EnrollmentApplication;
 use App\Models\QuizAttempt;
+use App\Rules\SafeQuizSubmissionFile;
 use App\Services\Notifications\NotificationHub;
 use App\Services\QuizGradingService;
 use App\Support\Notifications\NotificationPayload;
-use App\Support\TrainingModuleFiles;
+use App\Support\QuizSubmissionFileSecurity;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class QuizAttemptController extends Controller
 {
@@ -22,7 +24,7 @@ class QuizAttemptController extends Controller
         QuizAttempt $attempt,
         QuizGradingService $gradingService,
     ): View|RedirectResponse {
-        if ($attempt->isGraded()) {
+        if ($attempt->isSubmitted()) {
             $this->authorize('view', $attempt);
 
             return redirect()->route('trainee.quiz-attempts.result', $attempt);
@@ -34,7 +36,9 @@ class QuizAttemptController extends Controller
 
         if ($attempt->isExpiredAt()) {
             $gradedAttempt = $gradingService->grade($attempt, $attempt->answers ?? []);
-            $this->recordSubmission($request, $gradedAttempt, true);
+            if ($gradedAttempt->wasChanged('status')) {
+                $this->recordSubmission($request, $gradedAttempt, true);
+            }
 
             return redirect()
                 ->route('trainee.quiz-attempts.result', $gradedAttempt)
@@ -54,7 +58,7 @@ class QuizAttemptController extends Controller
         QuizAttempt $attempt,
         QuizGradingService $gradingService,
     ): RedirectResponse {
-        if ($attempt->isGraded()) {
+        if ($attempt->isSubmitted()) {
             $this->authorize('view', $attempt);
 
             return redirect()->route('trainee.quiz-attempts.result', $attempt);
@@ -63,6 +67,7 @@ class QuizAttemptController extends Controller
         $this->authorize('submit', $attempt);
         $attempt->load(['quiz.questions', 'application']);
         $this->ensureAttemptIsAvailable($attempt);
+
         $validated = $request->validate([
             'answers' => ['nullable', 'array'],
             'answers.*' => ['nullable', 'integer', 'min:0', 'max:10'],
@@ -73,48 +78,81 @@ class QuizAttemptController extends Controller
                 'nullable',
                 'file',
                 'max:20480',
-                TrainingModuleFiles::mimesRule(),
+                new SafeQuizSubmissionFile,
             ],
         ]);
+
         $expired = $attempt->isExpiredAt();
-        $processedAnswers = $validated['answers'] ?? [];
-
-        $files = $request->file('file_answers', []);
-        foreach ($files as $qId => $file) {
-            if ($file && $file->isValid()) {
-                $path = $file->store("activity-submissions/{$attempt->enrollment_application_id}/{$attempt->quiz_id}", 'local');
-                $processedAnswers[(string) $qId] = [
-                    'type' => 'file',
-                    'file_path' => $path,
-                    'original_name' => $file->getClientOriginalName(),
-                    'mime_type' => $file->getMimeType(),
-                    'file_size' => $file->getSize(),
-                ];
-            }
-        }
-
-        foreach (($validated['text_answers'] ?? []) as $qId => $text) {
-            if (filled($text) && ! isset($processedAnswers[(string) $qId])) {
-                $processedAnswers[(string) $qId] = [
-                    'type' => 'text',
-                    'content' => trim($text),
-                ];
-            }
-        }
+        $acceptIncomingAnswers = ! ($expired && ! $attempt->acceptsExpirationSubmissionAt());
 
         // A short grace window accepts the browser's automatic submission at
-        // zero. Later requests cannot use answers chosen after the deadline.
-        if ($expired && ! $attempt->acceptsExpirationSubmissionAt()) {
+        // zero. Later requests cannot store files or use answers chosen after
+        // the deadline.
+        if (! $acceptIncomingAnswers) {
             $processedAnswers = $attempt->answers ?? [];
+        } else {
+            $processedAnswers = $validated['answers'] ?? [];
+            $questionsById = $attempt->quiz->questions->keyBy('id');
+
+            $storedFiles = [];
+            $files = $request->file('file_answers', []);
+            foreach ($files as $qId => $file) {
+                $question = $questionsById->get((int) $qId);
+                if (! $question || ! $question->requiresManualGrading()) {
+                    continue;
+                }
+
+                if ($file && $file->isValid()) {
+                    $storedFiles[(string) $qId] = QuizSubmissionFileSecurity::store(
+                        $file,
+                        (int) $attempt->enrollment_application_id,
+                        (int) $attempt->quiz_id,
+                    );
+                }
+            }
+
+            foreach ($storedFiles as $qKey => $fileMeta) {
+                $processedAnswers[$qKey] = $fileMeta;
+            }
+
+            foreach (($validated['text_answers'] ?? []) as $qId => $text) {
+                $question = $questionsById->get((int) $qId);
+                if (! $question || ! $question->isEnumeration()) {
+                    continue;
+                }
+
+                $trimmed = trim((string) $text);
+                if ($trimmed === '') {
+                    continue;
+                }
+
+                $qKey = (string) $qId;
+                if (isset($storedFiles[$qKey])) {
+                    // Preserve BOTH the typed enumeration text AND the attached file.
+                    $processedAnswers[$qKey] = array_merge($storedFiles[$qKey], [
+                        'type' => 'composite',
+                        'content' => $trimmed,
+                    ]);
+                } else {
+                    $processedAnswers[$qKey] = [
+                        'type' => 'text',
+                        'content' => $trimmed,
+                    ];
+                }
+            }
         }
 
         $gradedAttempt = $gradingService->grade($attempt, $processedAnswers);
-        $this->recordSubmission($request, $gradedAttempt, $expired);
+        if ($gradedAttempt->wasChanged('status')) {
+            $this->recordSubmission($request, $gradedAttempt, $expired);
+        }
 
         $response = redirect()->route('trainee.quiz-attempts.result', $gradedAttempt);
 
         if ($expired) {
             $response->with('saved', 'The quiz time ended and this attempt was finalized.');
+        } elseif ($gradedAttempt->isPendingReview()) {
+            $response->with('saved', 'Your submission was received and sent to your trainer for checking.');
         }
 
         return $response;
@@ -124,54 +162,43 @@ class QuizAttemptController extends Controller
         Request $request,
         QuizAttempt $attempt,
         int $questionId,
-    ): \Symfony\Component\HttpFoundation\BinaryFileResponse {
+    ): BinaryFileResponse {
         $this->authorize('view', $attempt);
 
-        $answers = $attempt->answers ?? [];
-        $answer = $answers[$questionId] ?? $answers[(string) $questionId] ?? null;
+        $fileMeta = $attempt->answerFile($questionId);
+        abort_unless($fileMeta !== null, 404);
 
-        abort_unless(is_array($answer) && ($answer['type'] ?? null) === 'file', 404);
-        $path = $answer['file_path'] ?? null;
-        abort_unless(is_string($path) && \Illuminate\Support\Facades\Storage::disk('local')->exists($path), 404);
-
-        $filename = basename($answer['original_name'] ?? 'submission');
-        $fallbackFilename = str($filename)->ascii()->replaceMatches('/[^A-Za-z0-9._-]/', '-')->toString();
-
-        return response()->file(\Illuminate\Support\Facades\Storage::disk('local')->path($path), [
-            'Content-Type' => ($answer['mime_type'] ?? null) ?: 'application/octet-stream',
-            'Content-Disposition' => \Symfony\Component\HttpFoundation\HeaderUtils::makeDisposition(
-                \Symfony\Component\HttpFoundation\HeaderUtils::DISPOSITION_ATTACHMENT,
-                $filename,
-                $fallbackFilename
-            ),
-            'X-Content-Type-Options' => 'nosniff',
-        ]);
+        return QuizSubmissionFileSecurity::downloadResponse($fileMeta);
     }
 
     public function result(Request $request, QuizAttempt $attempt): View|RedirectResponse
     {
         $this->authorize('view', $attempt);
 
-        if (! $attempt->isGraded()) {
+        if (! $attempt->isSubmitted()) {
             return redirect()->route('trainee.quiz-attempts.show', $attempt);
         }
 
-        $attempt->load(['quiz.trainer', 'quiz.batch', 'quiz.questions', 'application']);
+        $attempt->load(['quiz.trainer', 'quiz.batch', 'quiz.questions', 'application', 'gradedBy']);
         $quiz = $attempt->quiz;
+        $submittedAttemptCount = $quiz->attempts()
+            ->where('enrollment_application_id', $attempt->enrollment_application_id)
+            ->submitted()
+            ->count();
         $gradedAttemptCount = $quiz->attempts()
             ->where('enrollment_application_id', $attempt->enrollment_application_id)
             ->where('status', QuizAttempt::STATUS_GRADED)
             ->count();
-        $answerReviewAvailable = (
-            $quiz->due_at !== null
-            && $quiz->due_at->lte(now())
-        ) || $gradedAttemptCount >= $quiz->attempt_limit;
+        $answerReviewAvailable = $attempt->isGraded() && (
+            ($quiz->due_at !== null && $quiz->due_at->lte(now()))
+            || $gradedAttemptCount >= $quiz->attempt_limit
+        );
 
         return view('trainee.quizzes.result', [
             'quiz' => $quiz,
             'attempt' => $attempt,
             'answerReviewAvailable' => $answerReviewAvailable,
-            'gradedAttemptCount' => $gradedAttemptCount,
+            'gradedAttemptCount' => $submittedAttemptCount,
         ]);
     }
 
@@ -190,7 +217,7 @@ class QuizAttemptController extends Controller
         QuizAttempt $attempt,
         bool $expired,
     ): void {
-        $attempt->loadMissing(['quiz.trainer', 'application']);
+        $attempt->loadMissing(['quiz.trainer', 'quiz.batch.trainer', 'application']);
 
         AdminActivityLog::record(
             $request->user(),
@@ -200,34 +227,54 @@ class QuizAttemptController extends Controller
                 'quiz_id' => $attempt->quiz_id,
                 'quiz_title' => $attempt->quiz->title,
                 'attempt_number' => $attempt->attempt_number,
+                'status' => $attempt->status,
                 'score_percent' => $attempt->score_percent,
                 'passed' => $attempt->passed,
                 'expired' => $expired,
             ]
         );
 
-        if ($attempt->quiz?->trainer) {
+        $recipients = collect([
+            $attempt->quiz?->trainer,
+            $attempt->quiz?->batch?->trainer,
+        ])
+            ->filter()
+            ->unique('id')
+            ->values();
+
+        if ($recipients->isNotEmpty()) {
             $traineeName = trim(($attempt->application?->first_name ?? '').' '.($attempt->application?->last_name ?? ''))
                 ?: ($request->user()?->name ?? 'A trainee');
-            $submittedCount = $attempt->quiz->attempts()
-                ->where('status', QuizAttempt::STATUS_GRADED)
+            $submittedCount = $attempt->quiz->attempts()->submitted()->count();
+            $pendingCount = $attempt->quiz->attempts()
+                ->where('status', QuizAttempt::STATUS_PENDING_REVIEW)
                 ->count();
 
+            $needsReview = $attempt->isPendingReview();
+            $message = $needsReview
+                ? "{$traineeName} submitted {$attempt->quiz->title} for checking ({$pendingCount} pending ".str('review')->plural($pendingCount).", {$submittedCount} total)."
+                : "{$traineeName} submitted {$attempt->quiz->title} ({$submittedCount} ".str('submission')->plural($submittedCount).' recorded).';
+
             app(NotificationHub::class)->sendPayload(
-                recipients: $attempt->quiz->trainer,
+                recipients: $recipients,
                 payload: new NotificationPayload(
                     category: NotificationCategory::Classroom,
                     event: 'lms.quiz_submitted',
-                    title: 'Quiz submission: '.$attempt->quiz->title,
-                    message: $traineeName.' submitted '.$attempt->quiz->title.' ('.$submittedCount.' graded '.str('submission')->plural($submittedCount).' recorded).',
-                    url: route('trainer.quizzes.results', $attempt->quiz),
+                    title: ($needsReview ? 'Quiz check needed: ' : 'Quiz submission: ').$attempt->quiz->title,
+                    message: $message,
+                    url: $needsReview
+                        ? route('trainer.quizzes.attempts.show', [$attempt->quiz, $attempt])
+                        : route('trainer.quizzes.results', $attempt->quiz),
                     stage: 'training',
-                    actionLabel: 'Review submissions',
+                    actionLabel: $needsReview ? 'Check & grade output' : 'Review submissions',
                     icon: 'clipboard-check',
-                    dedupeKey: 'trainer-quiz-submissions:'.$attempt->quiz->id,
+                    dedupeKey: $needsReview
+                        ? 'trainer-quiz-review:'.$attempt->quiz->id.':'.$attempt->id
+                        : 'trainer-quiz-submissions:'.$attempt->quiz->id,
                     meta: [
                         'quiz_id' => $attempt->quiz->id,
                         'quiz_attempt_id' => $attempt->id,
+                        'requires_manual_review' => $needsReview,
                     ],
                 ),
                 sendMail: false,

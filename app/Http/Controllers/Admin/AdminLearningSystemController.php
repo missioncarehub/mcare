@@ -373,7 +373,7 @@ class AdminLearningSystemController extends Controller
             'batch_id' => ['nullable', 'integer', 'exists:training_batches,id'],
             'published' => ['nullable', Rule::in(['yes', 'no'])],
             'tab' => ['nullable', 'string', Rule::in(['modules', 'presets', 'units', 'outcomes', 'submissions'])],
-            'result' => ['nullable', 'string', Rule::in(['passed', 'failed'])],
+            'result' => ['nullable', 'string', Rule::in(['passed', 'failed', 'pending_review'])],
             'edit_preset' => ['nullable', 'integer', 'exists:competency_units,id'],
             'edit_unit' => ['nullable', 'integer', 'exists:competency_units,id'],
             'edit_outcome' => ['nullable', 'integer', 'exists:competency_outcomes,id'],
@@ -435,8 +435,9 @@ class AdminLearningSystemController extends Controller
 
         // Fetch all student submitted quizzes for the unified submissions tab
         $submissionsQuery = QuizAttempt::query()
-            ->with(['quiz.trainingModule', 'quiz.batch', 'quiz.trainer', 'application.batch', 'application.user'])
-            ->where('status', QuizAttempt::STATUS_GRADED)
+            ->with(['quiz.trainingModule', 'quiz.batch', 'quiz.trainer', 'quiz.questions', 'application.batch', 'application.user'])
+            ->submitted()
+            ->orderByRaw("CASE WHEN status = 'pending_review' THEN 0 ELSE 1 END")
             ->latest('submitted_at');
 
         if ($batchId = $filters['batch_id'] ?? null) {
@@ -454,19 +455,23 @@ class AdminLearningSystemController extends Controller
         }
 
         if (isset($filters['result'])) {
-            if ($filters['result'] === 'passed') {
-                $submissionsQuery->where('passed', true);
+            if ($filters['result'] === 'pending_review') {
+                $submissionsQuery->where('status', QuizAttempt::STATUS_PENDING_REVIEW);
+            } elseif ($filters['result'] === 'passed') {
+                $submissionsQuery->where('status', QuizAttempt::STATUS_GRADED)->where('passed', true);
             } elseif ($filters['result'] === 'failed') {
-                $submissionsQuery->where('passed', false);
+                $submissionsQuery->where('status', QuizAttempt::STATUS_GRADED)->where('passed', false);
             }
         }
 
         $allSubmissions = (clone $submissionsQuery)->get();
+        $gradedSubmissions = $allSubmissions->where('status', QuizAttempt::STATUS_GRADED);
         $submissionsSummary = [
             'total' => $allSubmissions->count(),
-            'average' => $allSubmissions->avg('score_percent'),
-            'passed' => $allSubmissions->where('passed', true)->count(),
-            'failed' => $allSubmissions->where('passed', false)->count(),
+            'average' => $gradedSubmissions->avg('score_percent'),
+            'passed' => $gradedSubmissions->where('passed', true)->count(),
+            'failed' => $gradedSubmissions->where('passed', false)->count(),
+            'pending_review' => $allSubmissions->where('status', QuizAttempt::STATUS_PENDING_REVIEW)->count(),
         ];
         $quizSubmissions = $submissionsQuery->paginate(20)->appends(collect($filters)->except(['edit_preset', 'edit_unit', 'edit_outcome'])->all());
 

@@ -29,8 +29,14 @@
     @endif
 
     @if(session('error'))
-        <div class="lms-inline-alert is-danger" style="background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; padding: 12px 16px; border-radius: 12px; margin-bottom: 16px;">
+        <div class="lms-inline-alert is-danger" style="background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; padding: 12px 16px; border-radius: 12px; margin-bottom: 16px;" role="alert">
             <strong>Notice:</strong> {{ session('error') }}
+        </div>
+    @endif
+
+    @if($errors->any())
+        <div class="lms-inline-alert is-danger" style="background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; padding: 12px 16px; border-radius: 12px; margin-bottom: 16px;" role="alert">
+            <strong>Cannot start quiz:</strong> {{ $errors->first() }}
         </div>
     @endif
 
@@ -59,12 +65,15 @@
                         <article class="lms-attempt-row">
                             <span class="lms-attempt-number">#{{ $attempt->attempt_number }}</span>
                             <div>
-                                <strong>{{ $attempt->status === 'graded' ? 'Submitted' : 'In progress' }}</strong>
+                                <strong>{{ $attempt->isGraded() ? 'Graded' : ($attempt->isPendingReview() ? 'Submitted · Pending trainer review' : 'In progress') }}</strong>
                                 <small>{{ ($attempt->submitted_at ?? $attempt->started_at)?->format('M d, Y g:i A') }}</small>
                             </div>
-                            @if($attempt->status === 'graded')
+                            @if($attempt->isGraded())
                                 <span class="lms-score-badge {{ $attempt->passed ? 'is-passed' : 'is-review' }}">{{ number_format((float) $attempt->score_percent, 1) }}%</span>
                                 <a href="{{ route('trainee.quiz-attempts.result', $attempt) }}" class="lms-text-action">View result</a>
+                            @elseif($attempt->isPendingReview())
+                                <span class="lms-status-chip is-amber">Awaiting review</span>
+                                <a href="{{ route('trainee.quiz-attempts.result', $attempt) }}" class="lms-text-action">View submission</a>
                             @else
                                 <a href="{{ route('trainee.quiz-attempts.show', $attempt) }}" class="primary-action">Continue</a>
                             @endif

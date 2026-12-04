@@ -164,4 +164,13 @@ class Quiz extends Model
 
         return max(0, $this->attempt_limit - $usedAttempts);
     }
+
+    public function requiresManualGrading(): bool
+    {
+        $questions = $this->relationLoaded('questions')
+            ? $this->questions
+            : $this->questions()->get(['id', 'type']);
+
+        return $questions->contains(fn (QuizQuestion $question): bool => $question->requiresManualGrading());
+    }
 }

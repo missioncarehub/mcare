@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Trainer;
 
+use App\Enums\NotificationCategory;
 use App\Http\Controllers\Controller;
 use App\Models\AdminActivityLog;
 use App\Models\EnrollmentApplication;
@@ -14,7 +15,10 @@ use App\Notifications\LmsQuizPublished;
 use App\Services\ClassroomComments;
 use App\Services\ModuleAssessmentService;
 use App\Services\Notifications\NotificationHub;
+use App\Services\QuizGradingService;
 use App\Services\QuizQuestionImporter;
+use App\Support\Notifications\NotificationPayload;
+use App\Support\QuizSubmissionFileSecurity;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -270,17 +274,20 @@ class QuizController extends Controller
             ->with('saved', $published ? 'Quiz published.' : 'Quiz returned to draft.');
     }
 
-    public function results(Request $request, Quiz $quiz): View
+    public function results(Request $request, Quiz $quiz, QuizGradingService $gradingService): View
     {
         $this->authorize('viewResults', $quiz);
 
+        $gradingService->finalizeExpiredAttemptsFor($quiz);
         $gradedAttempts = $quiz->attempts()->where('status', QuizAttempt::STATUS_GRADED);
+        $pendingReviewCount = $quiz->attempts()->where('status', QuizAttempt::STATUS_PENDING_REVIEW)->count();
 
         return view('trainer.quizzes.results', [
             'quiz' => $quiz->load(['batch', 'targetTrainee', 'questions']),
             'attempts' => $quiz->attempts()
-                ->with(['application.user'])
-                ->where('status', QuizAttempt::STATUS_GRADED)
+                ->with(['application.user', 'gradedBy'])
+                ->submitted()
+                ->orderByRaw("CASE WHEN status = 'pending_review' THEN 0 ELSE 1 END")
                 ->latest('submitted_at')
                 ->paginate(20),
             'classSummary' => [
@@ -288,8 +295,90 @@ class QuizController extends Controller
                 'highest' => (clone $gradedAttempts)->max('score_percent'),
                 'lowest' => (clone $gradedAttempts)->min('score_percent'),
                 'passed' => (clone $gradedAttempts)->where('passed', true)->count(),
+                'pending_review' => $pendingReviewCount,
             ],
         ]);
+    }
+
+    public function showAttempt(Request $request, Quiz $quiz, QuizAttempt $attempt): View
+    {
+        $this->authorize('viewResults', $quiz);
+        abort_unless((int) $attempt->quiz_id === (int) $quiz->id && $attempt->isSubmitted(), 404);
+
+        $quiz->load(['batch', 'targetTrainee', 'trainingModule', 'questions']);
+        $attempt->load(['application.user', 'gradedBy']);
+
+        return view('trainer.quizzes.attempt-show', [
+            'quiz' => $quiz,
+            'attempt' => $attempt,
+            'isAdminView' => false,
+        ]);
+    }
+
+    public function gradeAttempt(
+        Request $request,
+        Quiz $quiz,
+        QuizAttempt $attempt,
+        QuizGradingService $gradingService,
+    ): RedirectResponse {
+        $this->authorize('grade', $attempt);
+        abort_unless((int) $attempt->quiz_id === (int) $quiz->id && $attempt->isSubmitted(), 404);
+
+        $validated = $request->validate([
+            'scores' => ['nullable', 'array'],
+            'scores.*' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'question_feedback' => ['nullable', 'array'],
+            'question_feedback.*' => ['nullable', 'string', 'max:2000'],
+            'trainer_feedback' => ['nullable', 'string', 'max:4000'],
+        ]);
+
+        $graded = $gradingService->gradeManual(
+            $attempt,
+            $request->user(),
+            $validated['scores'] ?? [],
+            $validated['question_feedback'] ?? [],
+            $validated['trainer_feedback'] ?? null,
+        );
+
+        $graded->load(['application.user', 'quiz']);
+        AdminActivityLog::record($request->user(), 'trainer.quiz_attempt.graded', $graded, [
+            'quiz_id' => $quiz->id,
+            'quiz_title' => $quiz->title,
+            'attempt_number' => $graded->attempt_number,
+            'earned_points' => $graded->earned_points,
+            'total_points' => $graded->total_points,
+            'score_percent' => $graded->score_percent,
+            'passed' => $graded->passed,
+        ]);
+
+        if ($graded->application?->user) {
+            $statusLabel = $graded->passed ? 'Passed' : 'Did not pass';
+            app(NotificationHub::class)->sendPayload(
+                recipients: $graded->application->user,
+                payload: new NotificationPayload(
+                    category: NotificationCategory::Classroom,
+                    event: 'lms.quiz_graded',
+                    title: 'Quiz graded: '.$quiz->title,
+                    message: 'Your trainer finished checking '.$quiz->title.'. Final score: '.number_format((float) $graded->score_percent, 1).'% ('.$statusLabel.').',
+                    url: route('trainee.quiz-attempts.result', $graded),
+                    stage: 'training',
+                    actionLabel: 'View graded result',
+                    icon: 'clipboard-check',
+                    dedupeKey: 'trainee-quiz-graded:'.$graded->id,
+                    meta: [
+                        'quiz_id' => $quiz->id,
+                        'quiz_attempt_id' => $graded->id,
+                        'score_percent' => (float) $graded->score_percent,
+                        'passed' => (bool) $graded->passed,
+                    ],
+                ),
+                sendMail: false,
+            );
+        }
+
+        return redirect()
+            ->route('trainer.quizzes.attempts.show', [$quiz, $graded])
+            ->with('saved', 'Quiz score and feedback saved. Final score: '.number_format((float) $graded->score_percent, 1).'%.');
     }
 
     public function destroy(Request $request, Quiz $quiz): RedirectResponse
@@ -769,27 +858,12 @@ class QuizController extends Controller
         QuizAttempt $attempt,
         int $questionId,
     ): BinaryFileResponse {
-        $this->authorize('view', $quiz);
+        $this->authorize('viewResults', $quiz);
         abort_unless((int) $attempt->quiz_id === (int) $quiz->id, 404);
 
-        $answers = $attempt->answers ?? [];
-        $answer = $answers[$questionId] ?? $answers[(string) $questionId] ?? null;
+        $fileMeta = $attempt->answerFile($questionId);
+        abort_unless($fileMeta !== null, 404);
 
-        abort_unless(is_array($answer) && ($answer['type'] ?? null) === 'file', 404);
-        $path = $answer['file_path'] ?? null;
-        abort_unless(is_string($path) && Storage::disk('local')->exists($path), 404);
-
-        $filename = basename($answer['original_name'] ?? 'submission');
-        $fallbackFilename = str($filename)->ascii()->replaceMatches('/[^A-Za-z0-9._-]/', '-')->toString();
-
-        return response()->file(Storage::disk('local')->path($path), [
-            'Content-Type' => ($answer['mime_type'] ?? null) ?: 'application/octet-stream',
-            'Content-Disposition' => HeaderUtils::makeDisposition(
-                HeaderUtils::DISPOSITION_ATTACHMENT,
-                $filename,
-                $fallbackFilename
-            ),
-            'X-Content-Type-Options' => 'nosniff',
-        ]);
+        return QuizSubmissionFileSecurity::downloadResponse($fileMeta);
     }
 }

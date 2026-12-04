@@ -47,18 +47,28 @@
                         <div class="lms-activity-upload">
                             <x-dashboard-icon name="upload-cloud" class="mx-auto h-8 w-8 text-purple-600" />
                             <p class="mt-2 text-sm font-bold text-slate-900">Upload your completed activity document</p>
-                            <p class="mt-1 text-xs text-slate-500">Accepted formats: <strong>{{ \App\Support\TrainingModuleFiles::humanLabel() }}</strong> (Max 20MB)</p>
+                            <p class="mt-1 text-xs text-slate-500">Accepted formats: <strong>{{ \App\Support\TrainingModuleFiles::humanLabel() }}</strong> (Max 20MB · scanned for file safety)</p>
                             <div class="mt-4 flex justify-center">
                                 <input type="file" name="file_answers[{{ $question->id }}]" accept="{{ \App\Support\TrainingModuleFiles::acceptAttribute() }}" class="lms-activity-file-input block w-full max-w-md text-xs text-slate-700 file:mr-4 file:rounded-none file:border-0 file:bg-purple-600 file:px-4 file:py-2.5 file:text-xs file:font-bold file:text-white file:transition hover:file:bg-purple-700 cursor-pointer">
                             </div>
                         </div>
+                        @error('file_answers.'.$question->id)
+                            <p class="mt-2 text-xs font-semibold text-rose-700" role="alert">{{ $message }}</p>
+                        @enderror
                     @elseif($question->isEnumeration())
                         <div class="space-y-3">
+                            <p class="text-xs text-slate-500">Type your enumeration/written answer below, attach a PDF or image, or submit both — your trainer will check and score your output.</p>
                             <textarea name="text_answers[{{ $question->id }}]" rows="4" maxlength="5000" class="lms-take-written-answer" placeholder="Type your enumeration or written answers here...">{{ old('text_answers.'.$question->id) }}</textarea>
+                            @error('text_answers.'.$question->id)
+                                <p class="text-xs font-semibold text-rose-700" role="alert">{{ $message }}</p>
+                            @enderror
                             <div class="lms-activity-upload is-compact">
-                                <span class="font-bold text-slate-700">Or attach your activity document ({{ \App\Support\TrainingModuleFiles::humanLabel() }}):</span>
+                                <span class="font-bold text-slate-700">Optional activity attachment ({{ \App\Support\TrainingModuleFiles::humanLabel() }}, max 20MB):</span>
                                 <input type="file" name="file_answers[{{ $question->id }}]" accept="{{ \App\Support\TrainingModuleFiles::acceptAttribute() }}" class="lms-activity-file-input mt-2 block w-full text-xs text-slate-700 file:mr-3 file:rounded-none file:border-0 file:bg-purple-100 file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-purple-800 hover:file:bg-purple-200">
                             </div>
+                            @error('file_answers.'.$question->id)
+                                <p class="text-xs font-semibold text-rose-700" role="alert">{{ $message }}</p>
+                            @enderror
                         </div>
                     @else
                         <div class="lms-answer-options">
@@ -69,6 +79,9 @@
                                 </label>
                             @endforeach
                         </div>
+                        @error('answers.'.$question->id)
+                            <p class="mt-2 text-xs font-semibold text-rose-700" role="alert">{{ $message }}</p>
+                        @enderror
                     @endif
                 </fieldset>
             @endforeach

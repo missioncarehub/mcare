@@ -13,6 +13,7 @@ use App\Models\TrainingBatch;
 use App\Models\TrainingModule;
 use App\Services\CompetencyCatalogService;
 use App\Services\CompletionEligibilityService;
+use App\Services\QuizGradingService;
 use App\Services\TraineeRosterCsv;
 use App\Services\TrainingCalendarService;
 use Illuminate\Http\Request;
@@ -104,7 +105,7 @@ class TrainerPortalController extends Controller
         ]);
     }
 
-    public function resources(Request $request, CompetencyCatalogService $catalog): View
+    public function resources(Request $request, CompetencyCatalogService $catalog, QuizGradingService $gradingService): View
     {
         $assignedBatch = TrainingBatch::assignedTo($request->user());
 
@@ -124,20 +125,32 @@ class TrainerPortalController extends Controller
 
         $quizzes = Quiz::query()
             ->with(['trainingModule', 'batch', 'targetTrainee', 'questions', 'attempts.application'])
-            ->where('trainer_id', $request->user()->id)
+            ->where(function ($query) use ($request, $assignedBatch): void {
+                $query->where('trainer_id', $request->user()->id);
+                if ($assignedBatch) {
+                    $query->orWhere('training_batch_id', $assignedBatch->id);
+                }
+            })
             ->latest('id')
             ->get();
+
+        foreach ($quizzes as $quizItem) {
+            $gradingService->finalizeExpiredAttemptsFor($quizItem);
+        }
 
         $quizIds = $quizzes->pluck('id');
         $submissions = QuizAttempt::query()
             ->with([
                 'quiz.trainingModule',
                 'quiz.batch',
+                'quiz.questions',
                 'application.user',
                 'application.batch',
+                'gradedBy',
             ])
             ->whereIn('quiz_id', $quizIds)
-            ->where('status', QuizAttempt::STATUS_GRADED)
+            ->submitted()
+            ->orderByRaw("CASE WHEN status = 'pending_review' THEN 0 ELSE 1 END")
             ->latest('submitted_at')
             ->get();
 

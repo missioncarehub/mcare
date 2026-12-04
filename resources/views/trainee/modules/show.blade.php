@@ -309,24 +309,31 @@
                     @foreach($quizzes as $quiz)
                         @php
                             $attempts = $quizAttempts->get($quiz->id) ?? collect();
-                            $bestAttempt = $attempts->sortByDesc('score_percent')->first();
-                            $hasPassed = $bestAttempt && $bestAttempt->score_percent >= $quiz->passing_score_percent;
+                            $gradedAttempts = $attempts->where('status', \App\Models\QuizAttempt::STATUS_GRADED);
+                            $pendingAttempt = $attempts->firstWhere('status', \App\Models\QuizAttempt::STATUS_PENDING_REVIEW);
+                            $bestAttempt = $gradedAttempts->sortByDesc('score_percent')->first();
+                            $latestSubmitted = $bestAttempt ?? $pendingAttempt;
+                            $hasPassed = $bestAttempt && (bool) $bestAttempt->passed;
                         @endphp
                         <li>
                             <div>
                                 <strong>{{ $quiz->title }}</strong>
                                 <span>{{ $quiz->questions->count() }} questions · {{ number_format($quiz->passing_score_percent, 0) }}% to pass{{ $quiz->time_limit_minutes ? ' · '.$quiz->time_limit_minutes.' min' : '' }}</span>
                                 @if($bestAttempt)
-                                    <span class="{{ $hasPassed ? 'is-pass' : 'is-retry' }}">Best Score: {{ number_format($bestAttempt->score_percent, 1) }}% ({{ $hasPassed ? 'Passed' : 'Needs Retake' }})</span>
+                                    <span class="{{ $hasPassed ? 'is-pass' : 'is-retry' }}">Best Score: {{ number_format((float) $bestAttempt->score_percent, 1) }}% ({{ $hasPassed ? 'Passed' : 'Needs Retake' }})</span>
+                                @elseif($pendingAttempt)
+                                    <span class="is-retry">Submitted · Pending trainer review</span>
                                 @endif
                             </div>
                             <div class="lms-module-inline-actions">
-                                @if($bestAttempt)
-                                    <a href="{{ route('trainee.quiz-attempts.result', $bestAttempt) }}" class="secondary-action text-xs py-1.5 px-3">View Score</a>
+                                @if($latestSubmitted)
+                                    <a href="{{ route('trainee.quiz-attempts.result', $latestSubmitted) }}" class="secondary-action text-xs py-1.5 px-3">
+                                        {{ $bestAttempt ? 'View Score' : 'View Submission' }}
+                                    </a>
                                 @endif
                                 @if(!$progress->isTrainerValidated() && $progress->status !== \App\Models\ModuleProgress::STATUS_AWAITING_EVALUATION)
                                     <a href="{{ route('trainee.quizzes.show', $quiz) }}" class="primary-action text-xs py-1.5 px-3.5">
-                                        {{ $bestAttempt ? 'Retake Quiz' : 'Take Quiz' }}
+                                        {{ $latestSubmitted ? 'Retake Quiz' : 'Take Quiz' }}
                                     </a>
                                 @endif
                             </div>
