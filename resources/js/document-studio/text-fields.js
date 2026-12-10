@@ -48,7 +48,16 @@ export function installTextFields(adapter, root) {
                         position: { x, y: field.position.y }, width }); x += width;
                 });
             }
-            adapter.designer.updateTemplate(current); adapter.options.onChange?.(adapter.getState()); refresh();
+            adapter.suppressOnChange = true;
+            try {
+                adapter.designer.updateTemplate(current);
+            } finally {
+                adapter.suppressOnChange = false;
+            }
+            adapter.syncFieldLabels?.();
+            adapter.options.onFieldsChange?.(adapter.getTextFields?.(current) || []);
+            adapter.options.onChange?.(adapter.getState(current), { label: 'Edit text fields' });
+            refresh();
             feedback.textContent = 'Text fields updated. Review their position and spacing.';
         } catch (error) { feedback.textContent = error.message; }
     });

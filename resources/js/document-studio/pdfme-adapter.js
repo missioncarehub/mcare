@@ -148,15 +148,121 @@ export class PdfmeAdapter {
         this.installCanvasLoadingWatcher();
         this.options.onFieldsChange?.(this.getTextFields());
         this.designer.onChangeTemplate((updated) => {
+            if (this.suppressOnChange) return;
             this.refreshTextFields?.();
             this.syncFieldLabels();
             this.options.onFieldsChange?.(this.getTextFields(updated));
             if (this.options.onChange) {
-                this.options.onChange(this.getState(updated));
+                this.options.onChange(this.getState(updated), { coalesceKey: 'pdfme:canvas', label: 'Canvas edit' });
             }
         });
+        this.designer.onChangeSelection?.((selection) => {
+            const selected = selection?.schemas?.[0];
+            if (!selected?.name) return;
+            const pageIndex = typeof selection.page === 'number'
+                ? selection.page
+                : (typeof this.designer?.getPageCursor === 'function' ? this.designer.getPageCursor() : 0);
+            const fields = this.getTextFields();
+            const matched = fields.find((f) => f.pageIndex === pageIndex && f.name === selected.name)
+                || fields.find((f) => f.name === selected.name);
+            if (matched) {
+                this.options.onFieldSelect?.(matched.key);
+            }
+        });
+        this.installCanvasSelectionSync();
         await this.waitForCanvasReady();
         this.scheduleIdleWarmup();
+    }
+
+    installCanvasSelectionSync() {
+        if (!this.container || this.canvasSelectionBound) return;
+        this.canvasSelectionBound = true;
+        this.container.addEventListener('pointerup', (event) => {
+            const box = event.target?.closest?.('.selectable[title]');
+            const rawName = box?.getAttribute('title');
+            if (!rawName) return;
+            const fields = this.getTextFields();
+            const matched = fields.find((f) => f.name === rawName);
+            if (matched) {
+                this.options.onFieldSelect?.(matched.key);
+            }
+        });
+    }
+
+    async applyState(state) {
+        if (!this.designer || !state) return false;
+        const cloned = structuredClone(state);
+        const nextSchemas = Array.isArray(cloned.schemas) && cloned.schemas.length > 0 ? cloned.schemas : [[]];
+        const neededFonts = extractTemplateFontKeys(nextSchemas);
+        if (neededFonts.length > 0) {
+            await this.ensureFontsLoaded(neededFonts);
+        }
+
+        const currentTemplate = this.designer.getTemplate();
+        const prevBgAsset = this.template.background_asset_id ?? null;
+        const nextBgAsset = cloned.background_asset_id ?? null;
+        const prevBasePdfAsset = this.template.base_pdf_asset_id ?? null;
+        const nextBasePdfAsset = cloned.base_pdf_asset_id ?? null;
+        const prevBasePdfUrl = this.template.base_pdf_url ?? null;
+        const nextBasePdfUrl = cloned.base_pdf_url ?? null;
+
+        let nextBasePdf = currentTemplate.basePdf;
+        const backgroundChanged =
+            String(prevBgAsset ?? '') !== String(nextBgAsset ?? '')
+            || String(prevBasePdfAsset ?? '') !== String(nextBasePdfAsset ?? '')
+            || String(prevBasePdfUrl ?? '') !== String(nextBasePdfUrl ?? '');
+
+        if (backgroundChanged) {
+            const width = cloned.page?.width_mm || (cloned.document_kind === 'cotc' ? 279.4 : 210);
+            const height = cloned.page?.height_mm || (cloned.document_kind === 'cotc' ? 215.9 : 297);
+            if (nextBgAsset) {
+                const bgAsset = this.options.assets?.find(item => Number(item.id) === Number(nextBgAsset));
+                const bgUrl = bgAsset?.url || `/admin/document-studio/assets/${nextBgAsset}`;
+                nextBasePdf = await buildBasePdfFromImageUrl(bgUrl, width, height);
+            } else if (nextBasePdfAsset) {
+                const asset = this.options.assets?.find(item => Number(item.id) === Number(nextBasePdfAsset));
+                if (asset?.url) {
+                    const bytes = await fetchBinaryCached(asset.url);
+                    if (bytes) nextBasePdf = bytes;
+                }
+            } else if (nextBasePdfUrl) {
+                const bytes = await fetchBinaryCached(nextBasePdfUrl);
+                if (bytes) nextBasePdf = bytes;
+            } else if (cloned.basePdf && typeof cloned.basePdf === 'object' && typeof cloned.basePdf.width === 'number') {
+                nextBasePdf = cloned.basePdf;
+            } else {
+                nextBasePdf = { width, height, padding: [10, 10, 10, 10] };
+            }
+        }
+
+        this.template = {
+            ...this.template,
+            ...cloned,
+            background_asset_id: nextBgAsset || undefined,
+            base_pdf_asset_id: nextBasePdfAsset || undefined,
+            base_pdf_url: nextBasePdfUrl || undefined,
+        };
+
+        const normalizedSchemas = nextSchemas.map(page =>
+            (page || []).map(field => normalizeStudioSchema(field, this.plugins))
+        );
+        const restored = {
+            ...currentTemplate,
+            basePdf: nextBasePdf,
+            schemas: normalizedSchemas,
+        };
+
+        this.suppressOnChange = true;
+        try {
+            this.designer.updateTemplate(restored);
+        } finally {
+            this.suppressOnChange = false;
+        }
+
+        this.refreshTextFields?.();
+        this.syncFieldLabels();
+        this.options.onFieldsChange?.(this.getTextFields(restored));
+        return true;
     }
 
     scheduleIdleWarmup() {
@@ -341,12 +447,12 @@ export class PdfmeAdapter {
 
     addField(field) {
         if (!this.designer) return;
-        const current = this.designer.getTemplate();
+        const current = structuredClone(this.designer.getTemplate());
         const schemas = current.schemas ? [...current.schemas] : [[]];
         const page0 = schemas[0] ? [...schemas[0]] : [];
         const uniqueName = this.uniqueFieldName(page0, field.name || field.binding || `field_${page0.length + 1}`);
 
-        page0.push(normalizeStudioSchema({
+        const newSchema = normalizeStudioSchema({
             name: uniqueName,
             type: field.type || 'text',
             position: { x: 20, y: 20 + ((page0.length % 14) * 10) },
@@ -356,14 +462,22 @@ export class PdfmeAdapter {
             alignment: 'left',
             content: field.binding || field.content || '',
             binding: field.binding || '',
-        }, this.plugins));
+            ...(field.asset_id ? { asset_id: field.asset_id } : {}),
+        }, this.plugins);
 
+        page0.push(newSchema);
         schemas[0] = page0;
         const updated = { ...current, schemas };
-        this.designer.updateTemplate(updated);
+        this.suppressOnChange = true;
+        try {
+            this.designer.updateTemplate(updated);
+        } finally {
+            this.suppressOnChange = false;
+        }
+        this.refreshTextFields?.();
         this.syncFieldLabels();
         this.options.onFieldsChange?.(this.getTextFields(updated));
-        this.options.onChange?.(this.getState(updated));
+        this.options.onChange?.(this.getState(updated), { label: 'Add field' });
     }
 
     async setBasePdf(asset) {
@@ -372,8 +486,14 @@ export class PdfmeAdapter {
         this.template.base_pdf_asset_id = asset.id;
         this.template.background_asset_id = undefined;
         this.template.base_pdf_url = undefined;
-        this.designer.updateTemplate({ ...this.designer.getTemplate(), basePdf: bytes });
-        this.options.onChange?.(this.getState());
+        const updated = { ...this.designer.getTemplate(), basePdf: bytes };
+        this.suppressOnChange = true;
+        try {
+            this.designer.updateTemplate(updated);
+        } finally {
+            this.suppressOnChange = false;
+        }
+        this.options.onChange?.(this.getState(updated), { label: 'Update base PDF' });
     }
 
     async setBackgroundImage(url, assetId) {
@@ -391,8 +511,13 @@ export class PdfmeAdapter {
         schemas[0] = (schemas[0] || []).filter(field => !String(field.name || '').startsWith('template_bg_'));
 
         const updated = { ...current, basePdf, schemas };
-        this.designer.updateTemplate(updated);
-        this.options.onChange?.(this.getState(updated));
+        this.suppressOnChange = true;
+        try {
+            this.designer.updateTemplate(updated);
+        } finally {
+            this.suppressOnChange = false;
+        }
+        this.options.onChange?.(this.getState(updated), { label: 'Update background picture' });
         this.options.onFieldsChange?.(this.getTextFields(updated));
     }
 
@@ -420,7 +545,7 @@ export class PdfmeAdapter {
         return fields;
     }
 
-    async updateFieldStyle(fieldKey, style = {}) {
+    async updateFieldStyle(fieldKey, style = {}, meta = {}) {
         if (!this.designer || !fieldKey) return false;
         const sep = fieldKey.indexOf(':');
         if (sep === -1) return false;
@@ -438,6 +563,10 @@ export class PdfmeAdapter {
         if (!field) return false;
 
         if (field.type === 'table') {
+            if (style.fontName !== undefined) {
+                field.bodyStyles = { ...(field.bodyStyles || {}), fontName: style.fontName };
+                field.headStyles = { ...(field.headStyles || {}), fontName: style.fontName };
+            }
             if (style.fontSize !== undefined) {
                 field.bodyStyles = { ...(field.bodyStyles || {}), fontSize: Number(style.fontSize) };
                 field.headStyles = { ...(field.headStyles || {}), fontSize: Number(style.fontSize) };
@@ -452,17 +581,29 @@ export class PdfmeAdapter {
             if (style.alignment !== undefined) field.alignment = style.alignment;
         }
 
-        this.designer.updateTemplate(current);
-        this.options.onChange?.(this.getState(current));
+        this.suppressOnChange = true;
+        try {
+            this.designer.updateTemplate(current);
+        } finally {
+            this.suppressOnChange = false;
+        }
+        this.options.onFieldsChange?.(this.getTextFields(current));
+        this.options.onChange?.(this.getState(current), {
+            coalesceKey: meta.coalesceKey || null,
+            label: meta.label || 'Change font style',
+        });
         return true;
     }
 
     addImage(url, assetId) {
-        this.addField({ name: `image_${assetId}_${Date.now()}`, type: 'image', content: url, width: 40, height: 30 });
-        const current = this.designer.getTemplate();
-        current.schemas[0].at(-1).asset_id = assetId;
-        this.designer.updateTemplate(current);
-        this.options.onChange?.(this.getState());
+        this.addField({
+            name: `image_${assetId}_${Date.now()}`,
+            type: 'image',
+            content: url,
+            width: 40,
+            height: 30,
+            asset_id: assetId,
+        });
     }
 
     async applyTypographyPreset(presetKey) {
@@ -497,8 +638,14 @@ export class PdfmeAdapter {
             })
         );
 
-        this.designer.updateTemplate(current);
-        this.options.onChange?.(this.getState(current));
+        this.suppressOnChange = true;
+        try {
+            this.designer.updateTemplate(current);
+        } finally {
+            this.suppressOnChange = false;
+        }
+        this.options.onFieldsChange?.(this.getTextFields(current));
+        this.options.onChange?.(this.getState(current), { label: 'Apply typography preset' });
         return true;
     }
 

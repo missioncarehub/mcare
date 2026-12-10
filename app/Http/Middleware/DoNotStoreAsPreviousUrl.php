@@ -28,6 +28,8 @@ class DoNotStoreAsPreviousUrl
             'admin/enrollments/*/photo',
             'admin/accounts/*/photo',
             'admin/enrollments/*/documents/*/content',
+            'admin/document-studio/assets/*',
+            'admin/document-studio/*/preview',
             'admin/payment-scheduling/transactions/*/proof',
             'admin/historical-alumni/*/evidence',
             'admin/accounts/historical-alumni/*/evidence',

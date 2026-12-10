@@ -30,6 +30,14 @@ class DocumentStudioApp {
         this.loaderDepth = document.getElementById('studio-loading-overlay') ? 1 : 0;
         this.canvasSyncActive = false;
 
+        // Unified Undo/Redo history stack (handles sidebar style edits, presets, uploads, and canvas drags)
+        this.historyPast = [];
+        this.historyFuture = [];
+        this.historyCurrent = null;
+        this.maxHistory = 60;
+        this.historyCoalesceMs = 600;
+        this.isApplyingHistory = false;
+
         this.init();
     }
 
@@ -101,9 +109,10 @@ class DocumentStudioApp {
         const engine = this.config.engine || 'pdfme';
         const options = {
             template: this.draftState,
-            onChange: (updatedState) => this.handleStateChange(updatedState),
+            onChange: (updatedState, meta) => this.handleStateChange(updatedState, meta),
             onSelect: (selectedProps) => this.handleObjectSelection(selectedProps),
             onFieldsChange: (fields) => this.syncPdfmeFontEditor(fields),
+            onFieldSelect: (fieldKey) => this.selectPdfmeFontField(fieldKey),
             onCanvasLoading: (isLoading) => {
                 if (isLoading && !this.canvasSyncActive) {
                     this.canvasSyncActive = true;
@@ -142,15 +151,135 @@ class DocumentStudioApp {
         }
 
         await this.adapter.mount();
+        const initialState = this.adapter?.getState ? this.adapter.getState() : this.draftState;
+        this.draftState = this.cloneState(initialState);
+        this.resetHistory(this.draftState);
     }
 
-    handleStateChange(newState) {
-        this.draftState = newState;
+    cloneState(state) {
+        try {
+            return structuredClone(state);
+        } catch {
+            return JSON.parse(JSON.stringify(state ?? {}));
+        }
+    }
+
+    serializeState(state) {
+        try {
+            return JSON.stringify(state ?? {});
+        } catch {
+            return '';
+        }
+    }
+
+    resetHistory(initialState) {
+        const cloned = this.cloneState(initialState);
+        this.historyPast = [];
+        this.historyFuture = [];
+        this.historyCurrent = {
+            state: cloned,
+            signature: this.serializeState(cloned),
+            label: 'Initial state',
+            coalesceKey: null,
+            timestamp: Date.now(),
+        };
+        this.updateHistoryButtons();
+    }
+
+    recordHistory(newState, meta = {}) {
+        if (this.isApplyingHistory) return;
+        if (this.config.engine === 'rk_word' && typeof this.adapter?.undo === 'function') {
+            this.updateHistoryButtons();
+            return;
+        }
+
+        const cloned = this.cloneState(newState);
+        const signature = this.serializeState(cloned);
+        const now = Date.now();
+        const coalesceKey = meta?.coalesceKey || null;
+        const label = meta?.label || 'Edit';
+
+        if (!this.historyCurrent) {
+            this.historyCurrent = { state: cloned, signature, label, coalesceKey, timestamp: now };
+            this.updateHistoryButtons();
+            return;
+        }
+
+        if (signature === this.historyCurrent.signature) {
+            return;
+        }
+
+        if (
+            coalesceKey
+            && this.historyCurrent.coalesceKey === coalesceKey
+            && (now - this.historyCurrent.timestamp) < this.historyCoalesceMs
+            && this.historyPast.length > 0
+        ) {
+            const lastPast = this.historyPast[this.historyPast.length - 1];
+            if (lastPast && lastPast.signature === signature) {
+                this.historyCurrent = { ...this.historyPast.pop(), coalesceKey: null, timestamp: now };
+            } else {
+                this.historyCurrent = { state: cloned, signature, label, coalesceKey, timestamp: now };
+            }
+            this.historyFuture = [];
+            this.updateHistoryButtons();
+            return;
+        }
+
+        this.historyPast.push({ ...this.historyCurrent, coalesceKey: null });
+        if (this.historyPast.length > this.maxHistory) {
+            this.historyPast.shift();
+        }
+        this.historyCurrent = { state: cloned, signature, label, coalesceKey, timestamp: now };
+        this.historyFuture = [];
+        this.updateHistoryButtons();
+    }
+
+    canUndo() {
+        if (this.isApplyingHistory) return false;
+        if (this.config.engine === 'rk_word' && typeof this.adapter?.canUndo === 'function') {
+            return Boolean(this.adapter.canUndo());
+        }
+        return this.historyPast.length > 0;
+    }
+
+    canRedo() {
+        if (this.isApplyingHistory) return false;
+        if (this.config.engine === 'rk_word' && typeof this.adapter?.canRedo === 'function') {
+            return Boolean(this.adapter.canRedo());
+        }
+        return this.historyFuture.length > 0;
+    }
+
+    updateHistoryButtons() {
+        const undoBtn = document.getElementById('btn-studio-undo');
+        const redoBtn = document.getElementById('btn-studio-redo');
+        const canUndo = this.canUndo();
+        const canRedo = this.canRedo();
+
+        if (undoBtn) {
+            undoBtn.disabled = !canUndo;
+            undoBtn.setAttribute('aria-disabled', String(!canUndo));
+            const label = this.historyCurrent?.label;
+            undoBtn.title = canUndo && label && label !== 'Initial state'
+                ? `Undo ${label} (Ctrl+Z)`
+                : 'Undo (Ctrl+Z)';
+        }
+        if (redoBtn) {
+            redoBtn.disabled = !canRedo;
+            redoBtn.setAttribute('aria-disabled', String(!canRedo));
+            const nextLabel = this.historyFuture[this.historyFuture.length - 1]?.label;
+            redoBtn.title = canRedo && nextLabel
+                ? `Redo ${nextLabel} (Ctrl+Y / Ctrl+Shift+Z)`
+                : 'Redo (Ctrl+Y / Ctrl+Shift+Z)';
+        }
+    }
+
+    markDirtyAndScheduleAutosave() {
         this.isDirty = true;
         invalidatePreviewCache(this.config.endpoints?.preview);
         this.updateSaveStatus('dirty');
 
-        // Debounce autosave
         clearTimeout(this.autosaveTimer);
         this.autosaveTimer = setTimeout(() => {
             if (!this.isPublishing) {
@@ -159,6 +288,137 @@ class DocumentStudioApp {
                 });
             }
         }, 1800);
+    }
+
+    async undo() {
+        if (this.isApplyingHistory) return false;
+
+        if (this.config.engine === 'rk_word' && typeof this.adapter?.undo === 'function') {
+            const ok = Boolean(this.adapter.undo());
+            this.updateHistoryButtons();
+            return ok;
+        }
+
+        if (this.historyPast.length === 0 || typeof this.adapter?.applyState !== 'function') {
+            this.updateHistoryButtons();
+            return false;
+        }
+
+        const target = this.historyPast.pop();
+        const current = this.historyCurrent;
+        this.isApplyingHistory = true;
+        this.updateHistoryButtons();
+
+        try {
+            const applied = await this.adapter.applyState(this.cloneState(target.state));
+            if (!applied) {
+                this.historyPast.push(target);
+                return false;
+            }
+            if (current) {
+                this.historyFuture.push({ ...current, coalesceKey: null });
+                if (this.historyFuture.length > this.maxHistory) {
+                    this.historyFuture.shift();
+                }
+            }
+            this.historyCurrent = { ...target, coalesceKey: null, timestamp: Date.now() };
+            this.draftState = this.cloneState(target.state);
+            this.markDirtyAndScheduleAutosave();
+            return true;
+        } catch (err) {
+            this.historyPast.push(target);
+            console.error('Document Studio undo failed:', err);
+            notifyStudio('Could not undo the last change.', 'error', 'Undo failed');
+            return false;
+        } finally {
+            this.isApplyingHistory = false;
+            this.updateHistoryButtons();
+        }
+    }
+
+    async redo() {
+        if (this.isApplyingHistory) return false;
+
+        if (this.config.engine === 'rk_word' && typeof this.adapter?.redo === 'function') {
+            const ok = Boolean(this.adapter.redo());
+            this.updateHistoryButtons();
+            return ok;
+        }
+
+        if (this.historyFuture.length === 0 || typeof this.adapter?.applyState !== 'function') {
+            this.updateHistoryButtons();
+            return false;
+        }
+
+        const target = this.historyFuture.pop();
+        const current = this.historyCurrent;
+        this.isApplyingHistory = true;
+        this.updateHistoryButtons();
+
+        try {
+            const applied = await this.adapter.applyState(this.cloneState(target.state));
+            if (!applied) {
+                this.historyFuture.push(target);
+                return false;
+            }
+            if (current) {
+                this.historyPast.push({ ...current, coalesceKey: null });
+                if (this.historyPast.length > this.maxHistory) {
+                    this.historyPast.shift();
+                }
+            }
+            this.historyCurrent = { ...target, coalesceKey: null, timestamp: Date.now() };
+            this.draftState = this.cloneState(target.state);
+            this.markDirtyAndScheduleAutosave();
+            return true;
+        } catch (err) {
+            this.historyFuture.push(target);
+            console.error('Document Studio redo failed:', err);
+            notifyStudio('Could not redo the last change.', 'error', 'Redo failed');
+            return false;
+        } finally {
+            this.isApplyingHistory = false;
+            this.updateHistoryButtons();
+        }
+    }
+
+    shouldUseNativeUndo(target) {
+        if (!target || !(target instanceof HTMLElement)) return false;
+
+        if (this.config.engine === 'rk_word' && target.closest('.rk-page')) {
+            return true;
+        }
+
+        if (target.isContentEditable || Boolean(target.closest('[contenteditable="true"], [contenteditable="plaintext-only"]'))) {
+            return true;
+        }
+
+        if (target.closest('#publish-modal, #asset-modal, #pdfme-text-tools')) {
+            return target.tagName === 'INPUT' || target.tagName === 'TEXTAREA';
+        }
+
+        // Studio style & property inputs mutate live canvas state immediately, so Ctrl+Z must trigger Studio Undo.
+        if (['pdfme-font-field', 'pdfme-font-family', 'pdfme-font-size', 'pdfme-font-color', 'prop-text', 'prop-font-size', 'prop-color'].includes(target.id)) {
+            return false;
+        }
+
+        if (target.tagName === 'TEXTAREA') {
+            return true;
+        }
+
+        if (target.tagName === 'INPUT') {
+            const inputType = String(target.type || 'text').toLowerCase();
+            return !['button', 'submit', 'reset', 'checkbox', 'radio', 'color', 'range', 'file', 'number'].includes(inputType);
+        }
+
+        return false;
+    }
+
+    handleStateChange(newState, meta = {}) {
+        if (this.isApplyingHistory) return;
+        this.draftState = newState;
+        this.recordHistory(newState, meta);
+        this.markDirtyAndScheduleAutosave();
     }
 
     handleObjectSelection(props) {
@@ -392,6 +652,42 @@ class DocumentStudioApp {
     }
 
     bindUiEvents() {
+        // Undo / Redo toolbar buttons
+        document.getElementById('btn-studio-undo')?.addEventListener('click', (e) => {
+            e.preventDefault();
+            this.undo();
+        });
+        document.getElementById('btn-studio-redo')?.addEventListener('click', (e) => {
+            e.preventDefault();
+            this.redo();
+        });
+
+        // Capture-phase Undo / Redo keyboard shortcuts so Studio history intercepts BEFORE @pdfme/ui hotkeys
+        window.addEventListener('keydown', (e) => {
+            if (e.altKey || !(e.ctrlKey || e.metaKey)) return;
+            const key = String(e.key || '').toLowerCase();
+            const isUndo = key === 'z' && !e.shiftKey;
+            const isRedo = (key === 'z' && e.shiftKey) || (key === 'y' && !e.shiftKey);
+            if (!isUndo && !isRedo) return;
+
+            if (this.shouldUseNativeUndo(e.target)) {
+                if (this.config.engine === 'rk_word') {
+                    queueMicrotask(() => this.updateHistoryButtons());
+                }
+                return;
+            }
+
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            e.stopPropagation();
+
+            if (isUndo) {
+                this.undo();
+            } else {
+                this.redo();
+            }
+        }, true);
+
         // Manual save button
         document.getElementById('btn-save-draft')?.addEventListener('click', async (e) => {
             e.preventDefault();
@@ -472,13 +768,13 @@ class DocumentStudioApp {
 
         // Property panel live inputs
         document.getElementById('prop-text')?.addEventListener('input', (e) => {
-            this.adapter?.updateActiveObject?.({ text: e.target.value });
+            this.adapter?.updateActiveObject?.({ text: e.target.value }, { coalesceKey: 'prop-text', label: 'Edit text' });
         });
         document.getElementById('prop-font-size')?.addEventListener('input', (e) => {
-            this.adapter?.updateActiveObject?.({ fontSize: Number(e.target.value) });
+            this.adapter?.updateActiveObject?.({ fontSize: Number(e.target.value) }, { coalesceKey: 'prop-font-size', label: 'Change font size' });
         });
         document.getElementById('prop-color')?.addEventListener('input', (e) => {
-            this.adapter?.updateActiveObject?.({ color: e.target.value });
+            this.adapter?.updateActiveObject?.({ color: e.target.value }, { coalesceKey: 'prop-color', label: 'Change color' });
         });
 
         const pdfFilename = () => {
@@ -755,7 +1051,10 @@ class DocumentStudioApp {
                 }
                 const items = (audit.recognized_tokens || []).slice(0, 5).map(tok => {
                     const li = document.createElement('li');
-                    li.innerHTML = `<span class="font-mono text-indigo-600 dark:text-indigo-400 font-semibold">${tok.token}</span>: ${tok.label}`;
+                    const tokenSpan = document.createElement('span');
+                    tokenSpan.className = 'font-mono text-indigo-600 dark:text-indigo-400 font-semibold';
+                    tokenSpan.textContent = String(tok?.token ?? '');
+                    li.append(tokenSpan, document.createTextNode(`: ${String(tok?.label ?? '')}`));
                     return li;
                 });
                 if (count > 5) {
@@ -782,7 +1081,12 @@ class DocumentStudioApp {
                 audit.warnings.forEach(w => {
                     const li = document.createElement('li');
                     li.className = 'flex items-start gap-1.5';
-                    li.innerHTML = `<span class="font-bold">•</span><span>${w}</span>`;
+                    const bullet = document.createElement('span');
+                    bullet.className = 'font-bold';
+                    bullet.textContent = '•';
+                    const text = document.createElement('span');
+                    text.textContent = String(w ?? '');
+                    li.append(bullet, text);
                     ul.appendChild(li);
                 });
                 checklist.replaceChildren(heading, ul);
@@ -833,22 +1137,47 @@ class DocumentStudioApp {
 
         fieldSelect.addEventListener('change', syncControlsFromSelected);
         familySelect.addEventListener('change', () => {
-            this.adapter?.updateFieldStyle?.(fieldSelect.value, { fontName: familySelect.value });
+            this.adapter?.updateFieldStyle?.(
+                fieldSelect.value,
+                { fontName: familySelect.value },
+                { label: 'Change font family' }
+            );
         });
         sizeInput?.addEventListener('input', () => {
             const val = Number(sizeInput.value);
             if (val >= 6 && val <= 96) {
-                this.adapter?.updateFieldStyle?.(fieldSelect.value, { fontSize: val });
+                this.adapter?.updateFieldStyle?.(
+                    fieldSelect.value,
+                    { fontSize: val },
+                    { coalesceKey: `font-size:${fieldSelect.value}`, label: 'Change font size' }
+                );
             }
         });
         colorInput?.addEventListener('input', () => {
-            this.adapter?.updateFieldStyle?.(fieldSelect.value, { fontColor: colorInput.value });
+            this.adapter?.updateFieldStyle?.(
+                fieldSelect.value,
+                { fontColor: colorInput.value },
+                { coalesceKey: `font-color:${fieldSelect.value}`, label: 'Change font color' }
+            );
         });
         document.querySelectorAll('[data-pdfme-align]').forEach(btn => {
             btn.addEventListener('click', () => {
-                this.adapter?.updateFieldStyle?.(fieldSelect.value, { alignment: btn.dataset.pdfmeAlign });
+                this.adapter?.updateFieldStyle?.(
+                    fieldSelect.value,
+                    { alignment: btn.dataset.pdfmeAlign },
+                    { label: 'Change alignment' }
+                );
             });
         });
+    }
+
+    selectPdfmeFontField(fieldKey) {
+        const fieldSelect = document.getElementById('pdfme-font-field');
+        if (!fieldSelect || !fieldKey) return;
+        const exists = [...fieldSelect.options].some(opt => opt.value === fieldKey);
+        if (!exists) return;
+        fieldSelect.value = fieldKey;
+        fieldSelect.dispatchEvent(new Event('change'));
     }
 
     syncPdfmeFontEditor(fields) {

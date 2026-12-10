@@ -31,6 +31,17 @@ class AssetSecurityService
 
     public const MAX_IMAGE_HEIGHT = 8192;
 
+    public const MAX_IMAGE_PIXELS = 40_000_000;
+
+    /** @var list<string> */
+    private const DANGEROUS_FILENAME_SEGMENTS = [
+        'php', 'phtml', 'phar', 'php3', 'php4', 'php5', 'php7', 'php8', 'pht', 'shtml',
+        'cgi', 'pl', 'py', 'rb', 'sh', 'bash', 'zsh', 'exe', 'dll', 'msi', 'bat', 'cmd',
+        'com', 'vbs', 'vbe', 'js', 'jse', 'mjs', 'cjs', 'wsf', 'wsh', 'ps1', 'psm1', 'hta',
+        'scr', 'jar', 'jsp', 'jspx', 'asp', 'aspx', 'asa', 'cer', 'htaccess', 'htpasswd',
+        'html', 'htm', 'xhtml', 'svgz',
+    ];
+
     /**
      * Store and validate an uploaded document asset securely.
      */
@@ -45,6 +56,8 @@ class AssetSecurityService
                 'file' => 'The uploaded file is corrupt or failed upload.',
             ]);
         }
+
+        $this->assertSafeOriginalFilename($file);
 
         $extension = strtolower((string) $file->getClientOriginalExtension());
         $mime = $file->getMimeType() ?: '';
@@ -139,9 +152,21 @@ class AssetSecurityService
             ]);
         }
 
-        // Basic scan for suspicious launch/javascript action tags
+        // Scan raw and #XX PDF hex-decoded content for active script/launch/embedded payloads
         $fullContent = file_get_contents($file->getRealPath());
-        if (preg_match('/\/JavaScript\b|\/JS\b|\/Launch\b|\/EmbeddedFiles\b/i', $fullContent)) {
+        if (! is_string($fullContent) || $fullContent === '') {
+            throw ValidationException::withMessages([
+                'file' => 'The uploaded PDF file could not be read.',
+            ]);
+        }
+        $decodedContent = preg_replace_callback(
+            '/#([0-9A-Fa-f]{2})/',
+            static fn (array $match): string => chr((int) hexdec($match[1])),
+            $fullContent
+        ) ?? $fullContent;
+
+        $pdfHazardPattern = '/\/(?:JavaScript|JS|Launch|EmbeddedFiles?|RichMedia|XFA|SubmitForm|ImportData|GoToE|AA|OpenAction)\b|javascript\s*:|vbscript\s*:|data\s*:\s*text\/html|<\?php\b|<\?=\s*[\$a-zA-Z_(]|<script[\s>]|#!\/(?:bin|usr)\//i';
+        if (preg_match($pdfHazardPattern, $fullContent) || preg_match($pdfHazardPattern, $decodedContent)) {
             throw ValidationException::withMessages([
                 'file' => 'PDF files with embedded scripts, actions, or executable payloads are rejected.',
             ]);
@@ -186,15 +211,70 @@ class AssetSecurityService
             throw ValidationException::withMessages(['file' => 'Invalid or unreadable image file.']);
         }
 
+        $expectedImageType = match ($extension) {
+            'png' => IMAGETYPE_PNG,
+            'jpg', 'jpeg' => IMAGETYPE_JPEG,
+            'webp' => IMAGETYPE_WEBP,
+            default => null,
+        };
+        if ($expectedImageType === null || ($imageInfo[2] ?? null) !== $expectedImageType) {
+            throw ValidationException::withMessages([
+                'file' => 'The uploaded image file content does not match its file extension.',
+            ]);
+        }
+
         [$width, $height] = $imageInfo;
 
-        if ($width > self::MAX_IMAGE_WIDTH || $height > self::MAX_IMAGE_HEIGHT) {
+        if ($width < 1 || $height < 1 || $width > self::MAX_IMAGE_WIDTH || $height > self::MAX_IMAGE_HEIGHT) {
             throw ValidationException::withMessages([
                 'file' => sprintf('Image dimensions (%dx%d) exceed maximum %dx%d px.', $width, $height, self::MAX_IMAGE_WIDTH, self::MAX_IMAGE_HEIGHT),
             ]);
         }
 
+        if (($width * $height) > self::MAX_IMAGE_PIXELS) {
+            throw ValidationException::withMessages([
+                'file' => 'Image resolution exceeds the 40-megapixel safety limit.',
+            ]);
+        }
+
+        $rawBytes = file_get_contents($file->getRealPath());
+        if (! is_string($rawBytes) || $rawBytes === '' || preg_match('/<\?php\b|<\?=\s*[\$a-zA-Z_(]|<script[\s>]|<!ENTITY\b|#!\/(?:bin|usr)\//i', $rawBytes)) {
+            throw ValidationException::withMessages([
+                'file' => 'Image files containing embedded scripts or executable payloads are rejected.',
+            ]);
+        }
+
         return ['width' => $width, 'height' => $height];
+    }
+
+    private function assertSafeOriginalFilename(UploadedFile $file): void
+    {
+        $originalName = (string) $file->getClientOriginalName();
+        if (
+            $originalName === ''
+            || str_contains($originalName, "\0")
+            || preg_match('/[\x00-\x1F\x7F]/', $originalName)
+            || str_contains($originalName, '..')
+            || str_contains($originalName, '/')
+            || str_contains($originalName, '\\')
+            || str_starts_with(trim($originalName), '.')
+        ) {
+            throw ValidationException::withMessages([
+                'file' => 'The uploaded filename contains unsafe characters or path traversal sequences.',
+            ]);
+        }
+
+        $segments = explode('.', strtolower($originalName));
+        if (count($segments) > 2) {
+            $innerSegments = array_slice($segments, 1, -1);
+            foreach ($innerSegments as $segment) {
+                if (in_array($segment, self::DANGEROUS_FILENAME_SEGMENTS, true)) {
+                    throw ValidationException::withMessages([
+                        'file' => 'Files with double or embedded executable extensions are rejected for security.',
+                    ]);
+                }
+            }
+        }
     }
 
     /**
@@ -355,6 +435,8 @@ class AssetSecurityService
      */
     public function validateDocxUpload(UploadedFile $file): void
     {
+        $this->assertSafeOriginalFilename($file);
+
         $extension = strtolower((string) $file->getClientOriginalExtension());
         if ($extension !== 'docx') {
             throw ValidationException::withMessages(['file' => 'Only .docx files are supported. Macro-enabled .docm files are rejected.']);

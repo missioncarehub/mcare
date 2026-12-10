@@ -143,6 +143,34 @@
 
         <!-- Right: Actions -->
         <div class="flex items-center gap-1.5 sm:gap-2">
+            <!-- Undo / Redo Buttons -->
+            <div class="inline-flex items-center rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 overflow-hidden shadow-xs" role="group" aria-label="Edit history">
+                <button type="button"
+                        id="btn-studio-undo"
+                        disabled
+                        class="min-h-[44px] min-w-[40px] inline-flex items-center justify-center gap-1 px-2.5 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed dark:text-gray-200 dark:hover:bg-gray-700 transition-colors border-r border-gray-200 dark:border-gray-700"
+                        aria-label="Undo"
+                        title="Undo (Ctrl+Z)">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M3 7v6h6" />
+                        <path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13" />
+                    </svg>
+                    <span class="hidden xl:inline">Undo</span>
+                </button>
+                <button type="button"
+                        id="btn-studio-redo"
+                        disabled
+                        class="min-h-[44px] min-w-[40px] inline-flex items-center justify-center gap-1 px-2.5 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed dark:text-gray-200 dark:hover:bg-gray-700 transition-colors"
+                        aria-label="Redo"
+                        title="Redo (Ctrl+Y / Ctrl+Shift+Z)">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M21 7v6h-6" />
+                        <path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3L21 13" />
+                    </svg>
+                    <span class="hidden xl:inline">Redo</span>
+                </button>
+            </div>
+
             <!-- Manual Save Button -->
             <button type="button"
                     id="btn-save-draft"

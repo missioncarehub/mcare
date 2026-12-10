@@ -90,5 +90,21 @@ export class RkWordAdapter {
             html: this.editor?.getHTML() || '' };
     }
 
+    undo() {
+        return Boolean(this.editor?.instance?.chain().focus().undo().run());
+    }
+
+    redo() {
+        return Boolean(this.editor?.instance?.chain().focus().redo().run());
+    }
+
+    canUndo() {
+        return Boolean(this.editor?.instance?.can().undo());
+    }
+
+    canRedo() {
+        return Boolean(this.editor?.instance?.can().redo());
+    }
+
     destroy() { this.editor?.destroy(); this.container.replaceChildren(); }
 }

@@ -151,9 +151,10 @@ export class FabricAdapter {
 
         // Bind modification events
         const triggerChange = () => {
+            if (this.suppressEvents) return;
             this.options.onFieldsChange?.(this.getTextFields());
             if (this.options.onChange) {
-                this.options.onChange(this.getState());
+                this.options.onChange(this.getState(), { label: 'Canvas edit' });
             }
         };
 
@@ -186,7 +187,7 @@ export class FabricAdapter {
         }
     }
 
-    updateActiveObject(props = {}) {
+    updateActiveObject(props = {}, meta = {}) {
         const active = this.canvas?.getActiveObject();
         if (!active) return;
 
@@ -199,8 +200,12 @@ export class FabricAdapter {
         if (props.color !== undefined) active.set('fill', props.color);
 
         this.canvas.renderAll();
+        this.options.onFieldsChange?.(this.getTextFields());
         if (this.options.onChange) {
-            this.options.onChange(this.getState());
+            this.options.onChange(this.getState(), {
+                coalesceKey: meta.coalesceKey || null,
+                label: meta.label || 'Edit element',
+            });
         }
     }
 
@@ -432,7 +437,7 @@ export class FabricAdapter {
         this.template.background_asset_id = assetId;
         this.canvas.backgroundImage = img;
         this.canvas.renderAll();
-        this.options.onChange?.(this.getState());
+        this.options.onChange?.(this.getState(), { label: 'Update background picture' });
     }
 
     getTextFields() {
@@ -457,7 +462,134 @@ export class FabricAdapter {
         return fields;
     }
 
-    updateFieldStyle(fieldKey, style = {}) {
+    async applyState(state) {
+        if (!this.canvas || !state) return false;
+        this.suppressEvents = true;
+        try {
+            this.template = structuredClone(state);
+            const canvasW = this.canvas.getWidth();
+            const canvasH = this.canvas.getHeight();
+            this.canvas.clear();
+            this.canvas.backgroundColor = '#ffffff';
+
+            const backgroundUrl = this.options.assets?.find(item => item.id === this.template.background_asset_id)?.url || this.template.background?.source;
+            if (backgroundUrl) {
+                try {
+                    const img = await FabricImage.fromURL(backgroundUrl);
+                    img.set({
+                        originX: 'left',
+                        originY: 'top',
+                        left: 0,
+                        top: 0,
+                        scaleX: canvasW / img.width,
+                        scaleY: canvasH / img.height,
+                        selectable: false,
+                        evented: false,
+                    });
+                    this.canvas.backgroundImage = img;
+                } catch (err) {
+                    console.warn('Could not restore background image:', err);
+                }
+            }
+
+            const elements = this.template.elements || [];
+            for (const el of elements) {
+                if (el.type === 'text') {
+                    const textObj = new Textbox(el.text || el.binding || 'Text', {
+                        originX: 'left',
+                        originY: 'top',
+                        left: (el.x ?? 10) * this.scale,
+                        top: (el.y ?? 10) * this.scale,
+                        width: (el.width || 60) * this.scale,
+                        fontSize: (el.fontSize || 14) * (this.scale / (72 / 25.4)),
+                        fontFamily: el.fontFamily || 'Times New Roman',
+                        fontWeight: el.fontWeight || 'normal',
+                        textAlign: el.textAlign || 'left',
+                        fill: el.color || '#111827',
+                        angle: el.angle || 0,
+                    });
+                    textObj.binding = el.binding || '';
+                    textObj.elementId = el.id || '';
+                    this.canvas.add(textObj);
+                } else if (el.type === 'rect') {
+                    const rectObj = new Rect({
+                        originX: 'left',
+                        originY: 'top',
+                        left: (el.x ?? 10) * this.scale,
+                        top: (el.y ?? 10) * this.scale,
+                        width: (el.width || 40) * this.scale,
+                        height: (el.height || 40) * this.scale,
+                        fill: el.fill || '#e5e7eb',
+                        stroke: el.stroke || '#9ca3af',
+                        strokeWidth: el.strokeWidth || 1,
+                        angle: el.angle || 0,
+                    });
+                    rectObj.elementId = el.id || '';
+                    this.canvas.add(rectObj);
+                } else if (el.type === 'circle') {
+                    const circleObj = new Circle({
+                        originX: 'left',
+                        originY: 'top',
+                        left: (el.x ?? 10) * this.scale,
+                        top: (el.y ?? 10) * this.scale,
+                        radius: (el.radius || 20) * this.scale,
+                        fill: el.fill || '#e5e7eb',
+                        stroke: el.stroke || '#9ca3af',
+                        strokeWidth: el.strokeWidth || 1,
+                        angle: el.angle || 0,
+                    });
+                    circleObj.elementId = el.id || '';
+                    circleObj.set('scaleY', (el.radius_y || el.radius || 20) / (el.radius || 20));
+                    this.canvas.add(circleObj);
+                } else if (el.type === 'qr') {
+                    const qrBox = new Rect({
+                        originX: 'left',
+                        originY: 'top',
+                        left: (el.x ?? 10) * this.scale,
+                        top: (el.y ?? 10) * this.scale,
+                        width: (el.width || 30) * this.scale,
+                        height: (el.height || 30) * this.scale,
+                        fill: '#ffffff',
+                        stroke: '#111827',
+                        strokeWidth: 2,
+                        angle: el.angle || 0,
+                    });
+                    qrBox.elementId = el.id || '';
+                    qrBox.binding = el.binding || '{{qr_code}}';
+                    qrBox.isQr = true;
+                    this.canvas.add(qrBox);
+                } else if (el.type === 'image' && (el.src || el.url)) {
+                    try {
+                        const img = await FabricImage.fromURL(el.src || el.url);
+                        img.set({
+                            originX: 'left',
+                            originY: 'top',
+                            left: (el.x ?? 10) * this.scale,
+                            top: (el.y ?? 10) * this.scale,
+                            angle: el.angle || 0,
+                        });
+                        if (el.width) img.scaleToWidth(el.width * this.scale);
+                        if (el.height) img.scaleToHeight(el.height * this.scale);
+                        img.elementId = el.id || '';
+                        img.assetId = el.asset_id;
+                        this.canvas.add(img);
+                    } catch (e) {
+                        console.warn('Could not restore canvas image:', e);
+                    }
+                }
+            }
+
+            this.canvas.discardActiveObject();
+            this.canvas.renderAll();
+            this.options.onSelect?.(null);
+            this.options.onFieldsChange?.(this.getTextFields());
+            return true;
+        } finally {
+            this.suppressEvents = false;
+        }
+    }
+
+    updateFieldStyle(fieldKey, style = {}, meta = {}) {
         if (!this.canvas || !fieldKey) return false;
         const obj = this.canvas.getObjects().find(item => item.elementId === fieldKey);
         if (!obj) return false;
@@ -466,7 +598,11 @@ export class FabricAdapter {
         if (style.fontColor !== undefined) obj.set('fill', style.fontColor);
         if (style.alignment !== undefined) obj.set('textAlign', style.alignment);
         this.canvas.renderAll();
-        this.options.onChange?.(this.getState());
+        this.options.onFieldsChange?.(this.getTextFields());
+        this.options.onChange?.(this.getState(), {
+            coalesceKey: meta.coalesceKey || null,
+            label: meta.label || 'Change font style',
+        });
         return true;
     }
 
@@ -488,7 +624,8 @@ export class FabricAdapter {
             obj.set('fontFamily', fontName);
         });
         this.canvas.renderAll();
-        this.options.onChange?.(this.getState());
+        this.options.onFieldsChange?.(this.getTextFields());
+        this.options.onChange?.(this.getState(), { label: 'Apply typography preset' });
         return true;
     }
 

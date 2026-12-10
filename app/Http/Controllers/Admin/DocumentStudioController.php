@@ -37,6 +37,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\HeaderUtils;
 
 class DocumentStudioController extends Controller
 {
@@ -646,14 +647,16 @@ class DocumentStudioController extends Controller
         }
 
         $isDownload = $request->boolean('download');
-        $contentDisposition = ($isDownload ? 'attachment' : 'inline')
-            .'; filename="'
-            .($isDownload ? $template->slug.'.pdf' : $template->slug.'-preview.pdf')
-            .'"';
+        $safeSlug = preg_replace('/[^A-Za-z0-9_-]+/', '-', (string) $template->slug) ?: 'document';
+        $contentDisposition = HeaderUtils::makeDisposition(
+            $isDownload ? HeaderUtils::DISPOSITION_ATTACHMENT : HeaderUtils::DISPOSITION_INLINE,
+            $isDownload ? $safeSlug.'.pdf' : $safeSlug.'-preview.pdf'
+        );
         $pdfHeaders = static fn (array $extra = []): array => array_merge([
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => $contentDisposition,
-            'Cache-Control' => 'no-cache, no-store, must-revalidate',
+            'Cache-Control' => 'private, no-store, must-revalidate',
+            'X-Content-Type-Options' => 'nosniff',
         ], $extra);
 
         $isDraftPreview = $request->boolean('draft') || $request->query('mode') === 'draft';
@@ -737,8 +740,12 @@ class DocumentStudioController extends Controller
             && ! $request->boolean('fresh')
             && $this->renderer::class === DocumentStudioRenderer::class) {
             $basePdfMtime = null;
-            if (! empty($payload['base_pdf_url']) && file_exists(public_path(ltrim($payload['base_pdf_url'], '/')))) {
-                $basePdfMtime = @filemtime(public_path(ltrim($payload['base_pdf_url'], '/')));
+            if (! empty($payload['base_pdf_url']) && is_string($payload['base_pdf_url']) && ! str_contains($payload['base_pdf_url'], '..')) {
+                $publicRoot = realpath(public_path());
+                $candidate = realpath(public_path(ltrim($payload['base_pdf_url'], '/')));
+                if ($publicRoot && $candidate && str_starts_with($candidate, $publicRoot.DIRECTORY_SEPARATOR) && is_file($candidate)) {
+                    $basePdfMtime = @filemtime($candidate);
+                }
             }
             $variant = $version ? 'v'.$version->id : 'draft';
             $previewCacheKey = "document-studio:preview:tpl:{$template->id}:{$variant}";
@@ -808,9 +815,15 @@ class DocumentStudioController extends Controller
         $this->authorize('view', $template);
 
         $exportData = $this->importExport->export($template);
+        $safeSlug = preg_replace('/[^A-Za-z0-9_-]+/', '-', (string) $template->slug) ?: 'document';
 
         return response()->json($exportData, 200, [
-            'Content-Disposition' => 'attachment; filename="'.$template->slug.'-template.json"',
+            'Content-Disposition' => HeaderUtils::makeDisposition(
+                HeaderUtils::DISPOSITION_ATTACHMENT,
+                $safeSlug.'-template.json'
+            ),
+            'Cache-Control' => 'private, no-store, must-revalidate',
+            'X-Content-Type-Options' => 'nosniff',
         ]);
     }
 

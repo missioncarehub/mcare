@@ -53,6 +53,13 @@ class DocumentStudioAssetController extends Controller
             403
         );
 
+        abort_unless(
+            is_string($asset->file_path)
+                && str_starts_with($asset->file_path, AssetSecurityService::STORAGE_PATH.'/')
+                && ! str_contains($asset->file_path, '..'),
+            404,
+            'Asset file not found.'
+        );
         abort_unless($asset->existsOnDisk(), 404, 'Asset file not found.');
         abort_unless(hash_equals($asset->sha256, hash('sha256', $asset->fileContents())), 409, 'Asset integrity check failed.');
 
