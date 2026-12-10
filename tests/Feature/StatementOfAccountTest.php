@@ -143,6 +143,12 @@ class StatementOfAccountTest extends TestCase
         $soaHub->assertSee('id="btn-open-admin-soa-mobile"', false);
         $soaHub->assertSee('id="admin-soa-mobile-modal"', false);
         $soaHub->assertSee($application->enrollment_number);
+
+        $traineeShow = $this->actingAs($admin)->get(route('admin.learning.trainees.show', $application));
+        $traineeShow->assertOk();
+        $traineeShow->assertSee('View SOA');
+        $traineeShow->assertSee(route('admin.payment-schedules.soa.index', ['application_id' => $application->id]), false);
+        $traineeShow->assertSee(route('admin.payment-schedules.soa', $application), false);
     }
 
     public function test_admin_can_record_and_inline_update_both_or_number_and_physical_invoice_number(): void

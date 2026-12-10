@@ -66,6 +66,16 @@
                     <div><dt class="text-slate-500">Reference</dt><dd class="mt-1 break-all font-semibold text-slate-800">{{ $paymentReference ?: 'Not available' }}</dd></div>
                     <div class="flex items-center justify-between gap-4"><dt class="text-slate-500">Verified</dt><dd class="font-semibold text-slate-800">{{ $trainee->payment_verified_at?->format('M d, Y g:i A') ?? 'Not verified' }}</dd></div>
                 </dl>
+                <div class="mt-4 flex flex-wrap gap-2 border-t border-slate-100 pt-4">
+                    <a href="{{ route('admin.payment-schedules.soa.index', ['application_id' => $trainee->id]) }}" class="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-100 transition">
+                        <x-dashboard-icon name="file-text" class="h-3.5 w-3.5" />
+                        <span>View SOA</span>
+                    </a>
+                    <a href="{{ route('admin.payment-schedules.soa', $trainee) }}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 transition">
+                        <x-dashboard-icon name="download" class="h-3.5 w-3.5" />
+                        <span>Download PDF</span>
+                    </a>
+                </div>
             </section>
 
             <section class="rounded-xl border border-slate-200 bg-white p-5">
