@@ -24,6 +24,8 @@ class PublicSiteSetting extends Model
         'registrar_signature_type',
         'registrar_signature_path',
         'tor_title',
+        'soa_show_trainee_id',
+        'soa_show_signatories',
         'unused_approved_expiry_mode',
         'unused_approved_expiry_amount',
         'unused_approved_expiry_date',
@@ -48,6 +50,8 @@ class PublicSiteSetting extends Model
     protected function casts(): array
     {
         return [
+            'soa_show_trainee_id' => 'boolean',
+            'soa_show_signatories' => 'boolean',
             'unused_approved_expiry_amount' => 'integer',
             'unused_approved_expiry_date' => 'date',
         ];
@@ -64,6 +68,8 @@ class PublicSiteSetting extends Model
             'registrar_signature_type' => null,
             'registrar_signature_path' => null,
             'tor_title' => null,
+            'soa_show_trainee_id' => false,
+            'soa_show_signatories' => false,
             'unused_approved_expiry_mode' => self::UNUSED_APPROVED_EXPIRY_OFF,
             'unused_approved_expiry_amount' => null,
             'unused_approved_expiry_date' => null,
@@ -133,6 +139,16 @@ class PublicSiteSetting extends Model
         $title = trim((string) static::current()->tor_title);
 
         return $title !== '' ? $title : 'OFFICIAL TRANSCRIPT OF RECORD';
+    }
+
+    public function soaShowTraineeId(): bool
+    {
+        return (bool) ($this->soa_show_trainee_id ?? false);
+    }
+
+    public function soaShowSignatories(): bool
+    {
+        return (bool) ($this->soa_show_signatories ?? false);
     }
 
     public function hasRegistrarSignature(): bool

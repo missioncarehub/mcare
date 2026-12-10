@@ -435,11 +435,18 @@ class PlaceholderRegistry
             $runningBalance = $netFee;
             foreach ($verifiedTransactions as $tx) {
                 $runningBalance = max(0.0, round($runningBalance - (float) $tx->amount, 2));
+                $orRef = filled($tx->physical_invoice_number)
+                    ? implode(' / ', array_filter([
+                        $tx->or_number ? 'OR# '.$tx->or_number : null,
+                        'Inv# '.$tx->physical_invoice_number,
+                    ]))
+                    : ($tx->or_number ?: ($tx->reference_number ?: 'N/A'));
                 $paymentsList[] = [
                     'date' => $tx->paid_at?->format('M d, Y') ?? $tx->created_at?->format('M d, Y') ?? '',
                     'balance' => 'PHP '.number_format($runningBalance, 2),
                     'particulars' => $tx->payment_method ? ucfirst(str_replace('_', ' ', $tx->payment_method)) : 'Payment',
-                    'or_number' => $tx->or_number ?: ($tx->reference_number ?: 'N/A'),
+                    'or_number' => $orRef,
+                    'physical_invoice_number' => $tx->physical_invoice_number ?: '',
                     'amount' => 'PHP '.number_format((float) $tx->amount, 2),
                     'status' => 'VERIFIED',
                 ];

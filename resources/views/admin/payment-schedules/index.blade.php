@@ -12,6 +12,24 @@
     @endphp
 
     <section class="space-y-6">
+        <!-- Native MCARE Payments Sub-Navigation (Sidebar tab stays "Payments") -->
+        <nav class="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3" aria-label="Payment views">
+            <a href="{{ route('admin.payment-schedules.index', array_filter(['program_id' => $filters['program_id'] ?? null, 'batch_id' => $filters['batch_id'] ?? null])) }}"
+               aria-current="page"
+               class="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-purple-700 px-4 py-2 text-xs font-bold text-white shadow-xs transition">
+                <x-dashboard-icon name="credit-card" class="h-4 w-4" />
+                <span>Payment Schedules &amp; Ledger</span>
+            </a>
+            <a href="{{ route('admin.payment-schedules.soa.index', array_filter(['program_id' => $filters['program_id'] ?? null, 'batch_id' => $filters['batch_id'] ?? null])) }}"
+               class="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 transition">
+                <x-dashboard-icon name="file-text" class="h-4 w-4 text-purple-700" />
+                <span>Statements of Account (SOA)</span>
+                @if (isset($totalSoaCount))
+                    <span class="rounded-full bg-purple-50 px-2 py-0.5 text-[11px] font-extrabold text-purple-800">{{ $totalSoaCount }}</span>
+                @endif
+            </a>
+        </nav>
+
         <header class="flex flex-col gap-4 border-b border-slate-200 pb-6 lg:flex-row lg:items-end lg:justify-between">
             <p class="max-w-3xl text-sm leading-6 text-slate-600">
                 Record on-site tuition transactions, verify physical official receipts, track remaining balances (₱22,000 program fee), and manage trainee payment milestones.
@@ -61,10 +79,19 @@
         </div>
 
         <!-- Filter Form -->
-        <form method="GET" action="{{ route('admin.payment-schedules.index') }}" data-auto-filter class="dashboard-panel grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-6">
+        <form method="GET" action="{{ route('admin.payment-schedules.index') }}" data-auto-filter class="dashboard-panel grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-7">
             <div class="md:col-span-2">
-                <label for="payment-search" class="mb-2 block text-xs font-bold uppercase text-slate-500">Search enrollee or OR #</label>
-                <input id="payment-search" name="search" value="{{ $filters['search'] ?? '' }}" class="form-field" placeholder="Name, email, OR receipt number, or reference">
+                <label for="payment-search" class="mb-2 block text-xs font-bold uppercase text-slate-500">Search enrollee, OR #, or Invoice #</label>
+                <input id="payment-search" name="search" value="{{ $filters['search'] ?? '' }}" class="form-field" placeholder="Name, email, Enrollment #, OR #, or Invoice #">
+            </div>
+            <div>
+                <label for="payment-program" class="mb-2 block text-xs font-bold uppercase text-slate-500">Program</label>
+                <select id="payment-program" name="program_id" class="form-field">
+                    <option value="">All programs</option>
+                    @foreach (($programs ?? collect()) as $program)
+                        <option value="{{ $program->id }}" @selected((int) ($filters['program_id'] ?? 0) === $program->id)>{{ $program->name }}</option>
+                    @endforeach
+                </select>
             </div>
             <div>
                 <label for="payment-method" class="mb-2 block text-xs font-bold uppercase text-slate-500">Method</label>
@@ -102,7 +129,7 @@
                     <option value="PM" @selected(($filters['schedule'] ?? '') === 'PM')>PM</option>
                 </select>
             </div>
-            <div class="flex items-end gap-2 md:col-span-2 xl:col-span-6">
+            <div class="flex items-end gap-2 md:col-span-2 xl:col-span-7">
                 <button type="submit" class="primary-action">Apply filters</button>
                 <a href="{{ route('admin.payment-schedules.index') }}" class="secondary-action">Reset</a>
             </div>
@@ -150,6 +177,12 @@
                                             <span class="text-slate-500">Program Fee:</span>
                                             <span class="font-bold text-slate-900">₱{{ number_format($totalFee, 2) }}</span>
                                         </div>
+                                        @if ((float) ($application->owwa_deduction ?? 0) > 0)
+                                            <div class="flex justify-between gap-4">
+                                                <span class="text-emerald-700">Less OWWA:</span>
+                                                <span class="font-bold text-emerald-700">-₱{{ number_format((float) $application->owwa_deduction, 2) }}</span>
+                                            </div>
+                                        @endif
                                         <div class="flex justify-between gap-4">
                                             <span class="text-slate-500">Total Paid:</span>
                                             <span class="font-bold text-emerald-700">₱{{ number_format($totalPaid, 2) }}</span>
@@ -165,16 +198,23 @@
                                 <td class="text-xs">
                                     @php
                                         $latestReference = $application->latestPaymentReference();
+                                        $physicalInvoices = $application->paymentTransactions->pluck('physical_invoice_number')->filter()->unique();
                                     @endphp
                                     @if ($pendingTicket)
                                         <p class="font-mono font-bold text-purple-900">{{ $pendingTicket->reference_number ?: $pendingTicket->ticket_number }}</p>
                                         <p class="mt-1 text-[11px] font-semibold text-amber-700">On-site reference · ₱{{ number_format((float) $pendingTicket->amount, 2) }}</p>
+                                        @if ($pendingTicket->physical_invoice_number)
+                                            <p class="mt-0.5 font-mono text-[11px] font-semibold text-emerald-800">Inv #: {{ $pendingTicket->physical_invoice_number }}</p>
+                                        @endif
                                     @else
                                         <p class="font-mono font-bold text-slate-900">
                                             {{ $latestReference ?: 'Reference pending' }}
                                         </p>
                                         @if ($application->payment_method === 'online' && filled($application->payment_reference) && $application->payment_reference !== $latestReference)
                                             <p class="mt-1 font-mono text-[11px] text-slate-600">MCARE ref: {{ $application->payment_reference }}</p>
+                                        @endif
+                                        @if ($physicalInvoices->isNotEmpty())
+                                            <p class="mt-1 font-mono text-[11px] font-semibold text-emerald-800">Inv #: {{ $physicalInvoices->join(', ') }}</p>
                                         @endif
                                     @endif
                                     <p class="mt-1 text-[11px] text-slate-500">
@@ -198,6 +238,12 @@
                                             <x-dashboard-icon name="plus" class="h-3.5 w-3.5" />
                                             <span>Record Payment</span>
                                         </button>
+
+                                        <a href="{{ route('admin.payment-schedules.soa.index', array_filter(['program_id' => $filters['program_id'] ?? null, 'batch_id' => $filters['batch_id'] ?? null, 'application_id' => $application->id])) }}"
+                                           class="inline-flex items-center justify-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800 hover:bg-emerald-100 transition">
+                                            <x-dashboard-icon name="file-text" class="h-3.5 w-3.5" />
+                                            <span>View SOA</span>
+                                        </a>
 
                                         <!-- Fast Status Toggle -->
                                         <form method="POST" action="{{ route('admin.payment-schedules.update', $application) }}" class="flex flex-wrap items-center gap-1.5">
@@ -237,13 +283,39 @@
                                                                 @if ($tx->or_number)
                                                                     · OR #: <strong class="font-mono">{{ $tx->or_number }}</strong>
                                                                 @endif
+                                                                @if ($tx->physical_invoice_number)
+                                                                    · Inv #: <strong class="font-mono text-emerald-800">{{ $tx->physical_invoice_number }}</strong>
+                                                                @endif
                                                                 · {{ $tx->typeLabel() }} · {{ $tx->paid_at?->format('M d, Y') ?? $tx->created_at->format('M d, Y g:i A') }}
                                                             @elseif ($tx->or_number)
-                                                                OR #: <strong class="font-mono">{{ $tx->or_number }}</strong> · {{ $tx->typeLabel() }} · {{ $tx->paid_at?->format('M d, Y') ?? 'N/A' }}
+                                                                OR #: <strong class="font-mono">{{ $tx->or_number }}</strong>
+                                                                @if ($tx->physical_invoice_number)
+                                                                    · Inv #: <strong class="font-mono text-emerald-800">{{ $tx->physical_invoice_number }}</strong>
+                                                                @endif
+                                                                · {{ $tx->typeLabel() }} · {{ $tx->paid_at?->format('M d, Y') ?? 'N/A' }}
                                                             @else
                                                                 {{ $tx->typeLabel() }} · {{ $tx->paid_at?->format('M d, Y') ?? 'N/A' }}
                                                             @endif
                                                         </p>
+                                                        @if ($tx->status === 'verified')
+                                                            <details class="mt-1.5 rounded border border-slate-100 bg-slate-50/70 p-2">
+                                                                <summary class="cursor-pointer text-[11px] font-semibold text-slate-600 hover:text-purple-800 select-none">Edit OR # / Physical Invoice #</summary>
+                                                                <div class="mt-2 space-y-2">
+                                                                    <form method="POST" action="{{ route('admin.payment-schedules.transactions.or-number', $tx) }}" class="flex items-center gap-1.5" data-single-action>
+                                                                        @csrf
+                                                                        @method('PATCH')
+                                                                        <input name="or_number" value="{{ $tx->or_number }}" required maxlength="100" pattern="[A-Za-z0-9][A-Za-z0-9._-]*" class="form-field py-1 text-[11px] font-mono flex-1" placeholder="Official Receipt #" aria-label="Official receipt number">
+                                                                        <button type="submit" class="rounded bg-purple-700 px-2 py-1 text-[10px] font-bold text-white hover:bg-purple-800 shrink-0">Save OR</button>
+                                                                    </form>
+                                                                    <form method="POST" action="{{ route('admin.payment-schedules.transactions.physical-invoice', $tx) }}" class="flex items-center gap-1.5" data-single-action>
+                                                                        @csrf
+                                                                        @method('PATCH')
+                                                                        <input name="physical_invoice_number" value="{{ $tx->physical_invoice_number }}" maxlength="100" class="form-field py-1 text-[11px] font-mono flex-1" placeholder="Physical Service Invoice #" aria-label="Physical service invoice number">
+                                                                        <button type="submit" class="rounded bg-emerald-700 px-2 py-1 text-[10px] font-bold text-white hover:bg-emerald-800 shrink-0">Save Inv</button>
+                                                                    </form>
+                                                                </div>
+                                                            </details>
+                                                        @endif
                                                         @if ($tx->receipt_proof_path)
                                                             <a href="{{ route('admin.payment-schedules.transactions.proof', $tx) }}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-[11px] font-bold text-purple-700 hover:text-purple-900">
                                                                 View uploaded receipt proof
@@ -257,10 +329,13 @@
                                                                     @csrf
                                                                     @method('PATCH')
                                                                     @if ($tx->isOnsiteTicket())
-                                                                        <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                                                                        <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
                                                                             <input name="or_number" required maxlength="100" pattern="[A-Za-z0-9][A-Za-z0-9._-]*" class="form-field text-xs font-mono" placeholder="Cashier OR #" aria-label="Cashier official receipt number">
+                                                                            <input name="physical_invoice_number" maxlength="100" class="form-field text-xs font-mono" placeholder="Physical Invoice # (opt)" aria-label="Physical service invoice number">
                                                                             <input name="paid_at" type="date" required max="{{ now()->toDateString() }}" value="{{ now()->toDateString() }}" class="form-field text-xs" aria-label="Payment date">
                                                                         </div>
+                                                                    @else
+                                                                        <input name="physical_invoice_number" maxlength="100" class="form-field text-xs font-mono" placeholder="Physical Service Invoice # (optional)" aria-label="Physical service invoice number">
                                                                     @endif
                                                                     <div class="flex items-center gap-1.5">
                                                                         <button name="action" value="verify" class="rounded bg-emerald-600 px-2 py-1 text-[11px] font-bold text-white hover:bg-emerald-700">{{ $tx->isOnsiteTicket() ? 'Verify Ticket' : 'Verify OR' }}</button>
@@ -375,6 +450,17 @@
                                     <option value="{{ $type }}">{{ $label }}</option>
                                 @endforeach
                             </select>
+                        </div>
+
+                        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            <div>
+                                <label for="record-or-number" class="mb-1.5 block text-xs font-bold uppercase text-slate-600">Official Receipt (OR #)</label>
+                                <input id="record-or-number" name="or_number" type="text" maxlength="100" pattern="[A-Za-z0-9][A-Za-z0-9._-]*" class="form-field font-mono text-sm" placeholder="Auto-generated if blank">
+                            </div>
+                            <div>
+                                <label for="record-physical-invoice" class="mb-1.5 block text-xs font-bold uppercase text-slate-600">Physical Service Invoice #</label>
+                                <input id="record-physical-invoice" name="physical_invoice_number" type="text" maxlength="100" class="form-field font-mono text-sm" placeholder="e.g. 0240 (optional)">
+                            </div>
                         </div>
 
                         <div>

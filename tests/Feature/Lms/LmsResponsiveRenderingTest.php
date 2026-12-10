@@ -146,7 +146,7 @@ class LmsResponsiveRenderingTest extends TestCase
             ->assertSee('data-trainee-stat-icon', false)
             ->assertSee('data-trainee-stat-body', false)
             ->assertSee('grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4', false)
-            ->assertSee('xl:grid-cols-[minmax(0,1fr)_20rem]', false)
+            ->assertSee('grid-cols-1 gap-6 md:grid-cols-12', false)
             ->assertSee('Generate On-Site Payment Ticket')
             ->assertSee('Receipt Ledger');
 

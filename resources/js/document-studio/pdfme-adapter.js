@@ -649,7 +649,7 @@ export class PdfmeAdapter {
         return true;
     }
 
-    async renderPreviewPdf(values = {}) {
+    renderPreviewPdf(values = {}) {
         return renderPdfmeTemplateToBytes({
             templateState: this.template,
             designerTemplate: this.designer ? this.designer.getTemplate() : null,
@@ -657,6 +657,146 @@ export class PdfmeAdapter {
             assets: this.options.assets || [],
             plugins: this.plugins,
         });
+    }
+
+    isSoaSignatoryField(field) {
+        if (!field || typeof field !== 'object') return false;
+        const name = String(field.name || '').toLowerCase();
+        const text = String(field.content || '').toLowerCase();
+        const y = Number(field.position?.y ?? 0);
+        if (name.startsWith('soa_signatory_')) return true;
+        if (
+            text.includes('prepared')
+            || text.includes('noted by')
+            || text.includes('salvacion')
+            || text.includes('maricris')
+            || text.includes('accountant')
+            || text.includes('administrator')
+            || (y >= 225 && (text.includes('accounts') || text.includes('administration')))
+        ) {
+            return true;
+        }
+        return field.type === 'line' && y >= 230;
+    }
+
+    getSoaSectionFlags(currentTemplate = null) {
+        const tmpl = currentTemplate || (this.designer ? this.designer.getTemplate() : this.template);
+        const page0 = tmpl?.schemas?.[0] || [];
+        const showTraineeId = page0.some((f) => {
+            const combined = `${f?.content || ''} ${f?.binding || ''}`.toLowerCase();
+            return combined.includes('{{trainee_id_number}}') || combined.includes('trainee id no');
+        });
+        const showSignatories = page0.some((f) => this.isSoaSignatoryField(f));
+        return { showTraineeId, showSignatories };
+    }
+
+    setSoaTraineeIdVisible(enabled) {
+        if (!this.designer) return false;
+        const current = structuredClone(this.designer.getTemplate());
+        const page0 = current.schemas?.[0];
+        if (!Array.isArray(page0)) return false;
+
+        let changed = false;
+        for (const field of page0) {
+            if (field?.type !== 'text') continue;
+            const raw = String(field.content || '');
+            const lower = raw.toLowerCase();
+            if (enabled) {
+                if (lower.includes('enrollment no')) {
+                    field.content = raw.replace(/enrollment\s*no\.?\s*:?/i, 'Trainee ID No.:');
+                    changed = true;
+                } else if (raw.includes('{{enrollment_number}}') || String(field.binding || '').includes('{{enrollment_number}}')) {
+                    field.content = raw.replace(/\{\{\s*enrollment_number\s*\}\}/g, '{{trainee_id_number}}');
+                    if (field.binding) field.binding = String(field.binding).replace(/\{\{\s*enrollment_number\s*\}\}/g, '{{trainee_id_number}}');
+                    changed = true;
+                }
+            } else {
+                if (lower.includes('trainee id no')) {
+                    field.content = raw.replace(/trainee\s*id\s*no\.?\s*:?/i, 'Enrollment No.:');
+                    changed = true;
+                } else if (raw.includes('{{trainee_id_number}}') || String(field.binding || '').includes('{{trainee_id_number}}')) {
+                    field.content = raw.replace(/\{\{\s*trainee_id_number\s*\}\}/g, '{{enrollment_number}}');
+                    if (field.binding) field.binding = String(field.binding).replace(/\{\{\s*trainee_id_number\s*\}\}/g, '{{enrollment_number}}');
+                    changed = true;
+                }
+            }
+        }
+
+        if (!changed && enabled) {
+            page0.push(normalizeStudioSchema({
+                name: this.uniqueFieldName(page0, 'soa_trainee_id'),
+                type: 'text',
+                position: { x: 50, y: 63.5 },
+                width: 66,
+                height: 7.5,
+                fontSize: 9.5,
+                fontColor: '#4b1b5f',
+                alignment: 'left',
+                content: '{{trainee_id_number}}',
+                binding: '{{trainee_id_number}}',
+            }, this.plugins));
+            changed = true;
+        }
+
+        if (!changed) return false;
+
+        this.suppressOnChange = true;
+        try {
+            this.designer.updateTemplate(current);
+        } finally {
+            this.suppressOnChange = false;
+        }
+        this.refreshTextFields?.();
+        this.syncFieldLabels();
+        this.options.onFieldsChange?.(this.getTextFields(current));
+        this.options.onChange?.(this.getState(current), { label: enabled ? 'Enable Trainee ID on SOA' : 'Hide Trainee ID on SOA' });
+        return true;
+    }
+
+    setSoaSignatoriesVisible(enabled) {
+        if (!this.designer) return false;
+        const current = structuredClone(this.designer.getTemplate());
+        const page0 = current.schemas?.[0];
+        if (!Array.isArray(page0)) return false;
+
+        if (!enabled) {
+            const removed = page0.filter((f) => this.isSoaSignatoryField(f));
+            if (removed.length === 0) return false;
+            this.cachedSoaSignatories = structuredClone(removed);
+            current.schemas[0] = page0.filter((f) => !this.isSoaSignatoryField(f));
+        } else {
+            if (page0.some((f) => this.isSoaSignatoryField(f))) return false;
+            const defaults = this.cachedSoaSignatories?.length
+                ? structuredClone(this.cachedSoaSignatories)
+                : [
+                    { name: 'soa_signatory_left_label', type: 'text', position: { x: 16, y: 235 }, width: 82, height: 5, fontSize: 9, fontColor: '#505050', content: 'Prepared and Certified Correct by:' },
+                    { name: 'soa_signatory_left_line', type: 'line', position: { x: 16, y: 253 }, width: 82, height: 0.4, color: '#b4b4b4' },
+                    { name: 'soa_signatory_left_name', type: 'text', position: { x: 16, y: 255 }, width: 82, height: 5, fontSize: 10, fontColor: '#141414', content: 'SALVACION A. COLLAO' },
+                    { name: 'soa_signatory_left_role', type: 'text', position: { x: 16, y: 260 }, width: 82, height: 4.5, fontSize: 8.5, fontColor: '#646464', content: 'TVI Accountant' },
+                    { name: 'soa_signatory_right_label', type: 'text', position: { x: 118, y: 235 }, width: 82, height: 5, fontSize: 9, fontColor: '#505050', content: 'Noted by:' },
+                    { name: 'soa_signatory_right_line', type: 'line', position: { x: 118, y: 253 }, width: 82, height: 0.4, color: '#b4b4b4' },
+                    { name: 'soa_signatory_right_name', type: 'text', position: { x: 118, y: 255 }, width: 82, height: 5, fontSize: 10, fontColor: '#141414', content: 'MARICRIS N. COLLAO' },
+                    { name: 'soa_signatory_right_role', type: 'text', position: { x: 118, y: 260 }, width: 82, height: 4.5, fontSize: 8.5, fontColor: '#646464', content: 'TVI Administrator' },
+                ];
+            defaults.forEach((item) => {
+                page0.push(normalizeStudioSchema({
+                    ...item,
+                    name: this.uniqueFieldName(page0, item.name || 'soa_signatory'),
+                }, this.plugins));
+            });
+        }
+
+        this.suppressOnChange = true;
+        try {
+            this.designer.updateTemplate(current);
+        } finally {
+            this.suppressOnChange = false;
+        }
+        this.refreshTextFields?.();
+        this.syncFieldLabels();
+        this.options.onFieldsChange?.(this.getTextFields(current));
+        this.options.onChange?.(this.getState(current), { label: enabled ? 'Enable Signatories on SOA' : 'Hide Signatories on SOA' });
+        return true;
     }
 
     destroy() {

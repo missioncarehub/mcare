@@ -40,7 +40,7 @@
                 </span>
                 <div>
                     <h1 class="text-2xl font-bold tracking-tight text-gray-900 dark:text-white">Document Studio</h1>
-                    <p class="text-xs text-gray-500 dark:text-gray-400">Design and customize official credentials (COTC & TOR) uniquely per program with drag-and-drop PDFme designer.</p>
+                    <p class="text-xs text-gray-500 dark:text-gray-400">Design and customize official credentials (COTC & TOR) and Statements of Account (SOA) uniquely per program with the drag-and-drop PDFme designer.</p>
                 </div>
             </div>
         </div>
@@ -87,7 +87,7 @@
                     <x-dashboard-icon name="graduation-cap" class="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
                     <span class="text-xs font-bold uppercase tracking-wider text-gray-700 dark:text-gray-300">Select Training Program:</span>
                 </div>
-                <span class="text-xs text-gray-500 dark:text-gray-400">Each qualification has its own unique certificate & transcript design</span>
+                <span class="text-xs text-gray-500 dark:text-gray-400">Each qualification can have its own unique COTC, TOR, and Statement of Account design</span>
             </div>
 
             <!-- Program Selector Pills -->
@@ -102,12 +102,13 @@
         </div>
 
         <!-- ========================================== -->
-        <!-- ACTIVE OFFICIAL CREDENTIALS (COTC & TOR)   -->
+        <!-- ACTIVE DOCUMENTS (COTC, TOR & SOA)         -->
         <!-- ========================================== -->
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+        <div class="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6 items-start">
             @foreach($publishedDesigns as $kind => $info)
                 @php
                     $isCotc = ($kind === 'cotc');
+                    $isSoa = ($kind === 'soa');
                     $effective = $info['effective'];
                     $latestDraft = $info['latest_draft'] ?? null;
                     $hasOverride = $info['is_program_override'];
@@ -127,16 +128,16 @@
                             : '#');
                     $downloadFilename = (($previewTemplate ?? $effective)?->slug ?? $kind).'.pdf';
                 @endphp
-                <div class="bg-white dark:bg-gray-850 rounded-2xl border {{ $isCotc ? 'border-emerald-200 dark:border-emerald-900/50' : 'border-blue-200 dark:border-blue-900/50' }} shadow-xs flex flex-col justify-between overflow-hidden">
+                <div class="bg-white dark:bg-gray-850 rounded-2xl border {{ $isCotc ? 'border-emerald-200 dark:border-emerald-900/50' : ($isSoa ? 'border-purple-200 dark:border-purple-900/50' : 'border-blue-200 dark:border-blue-900/50') }} shadow-xs flex flex-col justify-between overflow-hidden">
                     <div class="p-6 space-y-4">
                         <!-- Card Top Badges -->
                         <div class="flex items-center justify-between gap-2 border-b border-gray-100 dark:border-gray-800 pb-3">
                             <div class="flex items-center gap-2">
-                                <span class="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-extrabold tracking-wide {{ $isCotc ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300' : 'bg-blue-100 text-blue-800 dark:bg-blue-950/80 dark:text-blue-300' }}">
+                                <span class="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-extrabold tracking-wide {{ $isCotc ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300' : ($isSoa ? 'bg-purple-100 text-purple-800 dark:bg-purple-950/80 dark:text-purple-300' : 'bg-blue-100 text-blue-800 dark:bg-blue-950/80 dark:text-blue-300') }}">
                                     {{ strtoupper($kind) }}
                                 </span>
                                 <span class="text-xs text-gray-500 dark:text-gray-400 font-medium">
-                                    {{ $isCotc ? 'Landscape • Letter (279.4 × 215.9 mm)' : 'Portrait • A4 (210 × 297 mm)' }}
+                                    {{ $isCotc ? 'Landscape • Letter (279.4 × 215.9 mm)' : ($isSoa ? 'Portrait • Letter (215.9 × 279.4 mm)' : 'Portrait • A4 (210 × 297 mm)') }}
                                 </span>
                             </div>
 
@@ -171,7 +172,7 @@
                             <div class="mx-auto w-full flex items-center justify-center {{ $isCotc ? 'max-w-[460px]' : 'max-w-[268px]' }}">
                                 <a href="{{ $previewUrl }}" target="_blank" data-document-preview="{{ $previewUrl }}" data-pdfme-fallback-key="{{ $kind }}"
                                    class="group relative w-full {{ $isCotc ? '' : 'min-h-[350px] sm:min-h-[380px]' }} overflow-hidden rounded-lg bg-white shadow-md ring-1 ring-slate-900/10 transition-all hover:shadow-lg hover:ring-indigo-500/50 block cursor-pointer"
-                                   style="aspect-ratio: {{ $isCotc ? '11 / 8.5' : '210 / 297' }}"
+                                   style="aspect-ratio: {{ $isCotc ? '11 / 8.5' : ($isSoa ? '8.5 / 11' : '210 / 297') }}"
                                    title="Click to preview {{ strtoupper($kind) }} PDF">
                                     <canvas data-live-pdf-thumbnail="{{ $previewUrl }}" data-pdfme-fallback-key="{{ $kind }}" class="w-full h-full block bg-white"></canvas>
 
@@ -236,6 +237,13 @@
                                     <span class="px-2 py-0.5 rounded text-[11px] font-mono font-semibold bg-emerald-50 dark:bg-emerald-950/80 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300">@{{release_date}}</span>
                                     <span class="px-2 py-0.5 rounded text-[11px] font-mono font-medium bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-800 dark:text-gray-200">@{{certificate_number}}</span>
                                     <span class="px-2 py-0.5 rounded text-[11px] font-mono font-medium bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-800 dark:text-gray-200">@{{registrar_name}}</span>
+                                @elseif($isSoa)
+                                    <span class="px-2 py-0.5 rounded text-[11px] font-mono font-medium bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-800 dark:text-gray-200">@{{trainee_name}}</span>
+                                    <span class="px-2 py-0.5 rounded text-[11px] font-mono font-semibold bg-purple-50 dark:bg-purple-950/80 border border-purple-200 dark:border-purple-800 text-purple-700 dark:text-purple-300">@{{soa_ledger}} (table)</span>
+                                    <span class="px-2 py-0.5 rounded text-[11px] font-mono font-medium bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-800 dark:text-gray-200">@{{gross_program_fee}}</span>
+                                    <span class="px-2 py-0.5 rounded text-[11px] font-mono font-medium bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-800 dark:text-gray-200">@{{total_deductions}}</span>
+                                    <span class="px-2 py-0.5 rounded text-[11px] font-mono font-medium bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-800 dark:text-gray-200">@{{total_paid}}</span>
+                                    <span class="px-2 py-0.5 rounded text-[11px] font-mono font-semibold bg-emerald-50 dark:bg-emerald-950/80 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300">@{{outstanding_balance}}</span>
                                 @else
                                     <span class="px-2 py-0.5 rounded text-[11px] font-mono font-medium bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-800 dark:text-gray-200">@{{trainee_name}}</span>
                                     <span class="px-2 py-0.5 rounded text-[11px] font-mono font-semibold bg-blue-50 dark:bg-blue-950/80 border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300">@{{tor_competencies}} (table)</span>
@@ -268,6 +276,17 @@
                                         <x-dashboard-icon name="pencil" class="w-4 h-4" />
                                         <span>Open PDFme Designer</span>
                                     </a>
+                                @elseif($isSoa && ! $hasOverride && $selectedProgramId)
+                                    <form action="{{ route('admin.document-studio.existing-design') }}" method="POST" class="flex-1">
+                                        @csrf
+                                        <input type="hidden" name="kind" value="soa">
+                                        <input type="hidden" name="training_program_id" value="{{ $selectedProgramId }}">
+                                        <button type="submit"
+                                                class="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-xl text-white bg-purple-700 hover:bg-purple-800 shadow-xs transition-colors min-h-[44px]">
+                                            <x-dashboard-icon name="pencil" class="w-4 h-4" />
+                                            <span>Customize Program SOA</span>
+                                        </button>
+                                    </form>
                                 @else
                                     <form action="{{ route('admin.document-studio.start-draft', $effective) }}" method="POST" class="flex-1">
                                         @csrf

@@ -154,6 +154,7 @@ class DocumentStudioApp {
         const initialState = this.adapter?.getState ? this.adapter.getState() : this.draftState;
         this.draftState = this.cloneState(initialState);
         this.resetHistory(this.draftState);
+        this.syncSoaEditorToggles();
     }
 
     cloneState(state) {
@@ -765,6 +766,7 @@ class DocumentStudioApp {
         });
 
         this.bindPdfmeFontEditor();
+        this.bindSoaEditorToggles();
 
         // Property panel live inputs
         document.getElementById('prop-text')?.addEventListener('input', (e) => {
@@ -1206,6 +1208,30 @@ class DocumentStudioApp {
                 colorInput.value = active.fontColor;
             }
         }
+        this.syncSoaEditorToggles();
+    }
+
+    bindSoaEditorToggles() {
+        const traineeIdToggle = document.getElementById('toggle-soa-editor-trainee-id');
+        const signatoriesToggle = document.getElementById('toggle-soa-editor-signatories');
+
+        traineeIdToggle?.addEventListener('change', () => {
+            this.adapter?.setSoaTraineeIdVisible?.(Boolean(traineeIdToggle.checked));
+            this.syncSoaEditorToggles();
+        });
+        signatoriesToggle?.addEventListener('change', () => {
+            this.adapter?.setSoaSignatoriesVisible?.(Boolean(signatoriesToggle.checked));
+            this.syncSoaEditorToggles();
+        });
+    }
+
+    syncSoaEditorToggles() {
+        if (typeof this.adapter?.getSoaSectionFlags !== 'function') return;
+        const flags = this.adapter.getSoaSectionFlags();
+        const traineeIdToggle = document.getElementById('toggle-soa-editor-trainee-id');
+        const signatoriesToggle = document.getElementById('toggle-soa-editor-signatories');
+        if (traineeIdToggle) traineeIdToggle.checked = Boolean(flags.showTraineeId);
+        if (signatoriesToggle) signatoriesToggle.checked = Boolean(flags.showSignatories);
     }
 }
 

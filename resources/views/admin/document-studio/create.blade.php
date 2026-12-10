@@ -27,7 +27,7 @@
             </label>
             <label class="text-sm font-medium">Document
                 <select name="document_kind" class="form-field mt-1 block min-h-[44px] dark:bg-gray-900 dark:border-gray-700">
-                    @foreach(['cotc' => 'Certificate of Training Completion (COTC)', 'tor' => 'Official Transcript of Records (TOR)'] as $value => $label)
+                    @foreach(['cotc' => 'Certificate of Training Completion (COTC)', 'tor' => 'Official Transcript of Records (TOR)', 'soa' => 'Statement of Account (SOA)'] as $value => $label)
                         <option value="{{ $value }}" @selected(old('document_kind', request('kind', 'cotc')) === $value)>{{ $label }}</option>
                     @endforeach
                 </select>

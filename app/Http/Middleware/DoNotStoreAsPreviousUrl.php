@@ -30,6 +30,7 @@ class DoNotStoreAsPreviousUrl
             'admin/enrollments/*/documents/*/content',
             'admin/document-studio/assets/*',
             'admin/document-studio/*/preview',
+            'admin/payment-scheduling/*/statement-of-account*',
             'admin/payment-scheduling/transactions/*/proof',
             'admin/historical-alumni/*/evidence',
             'admin/accounts/historical-alumni/*/evidence',
@@ -45,6 +46,7 @@ class DoNotStoreAsPreviousUrl
             'trainee/modules/*/download',
             'trainee/modules/*/supplementary/*',
             'trainee/quiz-attempts/*/download/*',
+            'trainee/payments/statement-of-account*',
             'trainee/applications/*/credential/*',
             'trainee/achievements/*/certificate',
         ]);

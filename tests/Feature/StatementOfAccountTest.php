@@ -1,0 +1,437 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\DocumentTemplate;
+use App\Models\EnrollmentApplication;
+use App\Models\PaymentTransaction;
+use App\Models\PublicSiteSetting;
+use App\Models\TrainingBatch;
+use App\Models\TrainingProgram;
+use App\Models\User;
+use App\Services\StatementOfAccountPdfService;
+use App\Support\RolePermissionMatrix;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class StatementOfAccountTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        RolePermissionMatrix::ensureConfigured();
+    }
+
+    public function test_soa_pdf_renders_valid_pdf_and_respects_trainee_id_and_signatory_toggles(): void
+    {
+        $admin = $this->createAdmin();
+        $trainee = $this->createTrainee();
+        $batch = $this->createBatch();
+        $application = $this->createApprovedApplication($trainee, $batch);
+        $application->update([
+            'trainee_id_number' => '2026-0602-052',
+            'total_program_fee' => 22150.00,
+            'owwa_deduction' => 14500.00,
+        ]);
+
+        PaymentTransaction::create([
+            'enrollment_application_id' => $application->id,
+            'user_id' => $trainee->id,
+            'amount' => 2000.00,
+            'payment_channel' => 'onsite',
+            'transaction_type' => 'downpayment',
+            'or_number' => '0138',
+            'physical_invoice_number' => '0240',
+            'status' => PaymentTransaction::STATUS_VERIFIED,
+            'paid_at' => now()->subDays(2),
+        ]);
+
+        $service = app(StatementOfAccountPdfService::class);
+        $initialRevision = $service->revisionDigest($application);
+
+        // Default toggles are OFF (hidden Trainee ID & hidden Signatories)
+        $this->assertFalse(PublicSiteSetting::current()->soaShowTraineeId());
+        $this->assertFalse(PublicSiteSetting::current()->soaShowSignatories());
+
+        $pdfOff = $service->generate($application);
+        $this->assertStringStartsWith('%PDF-', $pdfOff);
+        $this->assertGreaterThan(1500, strlen($pdfOff));
+
+        // Flip both toggle sliders ON via admin AJAX endpoint
+        $this->actingAs($admin)
+            ->patchJson(route('admin.payment-schedules.soa.settings'), [
+                'soa_show_trainee_id' => true,
+                'soa_show_signatories' => true,
+            ])
+            ->assertOk()
+            ->assertJson([
+                'success' => true,
+                'soa_show_trainee_id' => true,
+                'soa_show_signatories' => true,
+            ]);
+
+        $this->assertTrue(PublicSiteSetting::current()->soaShowTraineeId());
+        $this->assertTrue(PublicSiteSetting::current()->soaShowSignatories());
+        $this->assertNotSame($initialRevision, $service->revisionDigest($application));
+
+        $pdfOn = $service->generate($application);
+        $this->assertStringStartsWith('%PDF-', $pdfOn);
+        $this->assertGreaterThan(strlen($pdfOff), strlen($pdfOn));
+    }
+
+    public function test_soa_calculates_net_amount_due_with_owwa_deduction_and_rejects_excess_owwa(): void
+    {
+        $admin = $this->createAdmin();
+        $trainee = $this->createTrainee();
+        $batch = $this->createBatch();
+        $application = $this->createApprovedApplication($trainee, $batch);
+
+        $application->update([
+            'total_program_fee' => 22150.00,
+            'owwa_deduction' => 14500.00,
+        ]);
+
+        $this->assertEquals(7650.00, $application->netAmountDue());
+        $this->assertEquals(7650.00, $application->remainingBalance());
+
+        PaymentTransaction::create([
+            'enrollment_application_id' => $application->id,
+            'user_id' => $trainee->id,
+            'amount' => 2000.00,
+            'payment_channel' => 'onsite',
+            'transaction_type' => 'downpayment',
+            'or_number' => '0240',
+            'physical_invoice_number' => 'INV-0010',
+            'status' => PaymentTransaction::STATUS_VERIFIED,
+            'paid_at' => now(),
+        ]);
+
+        $application->recalculatePaymentStatus();
+        $this->assertEquals(2000.00, (float) $application->total_paid_amount);
+        $this->assertEquals(5650.00, $application->remainingBalance());
+        $this->assertSame(EnrollmentApplication::PAYMENT_PARTIALLY_PAID, $application->payment_status);
+
+        $this->actingAs($admin)
+            ->patchJson(route('admin.payment-schedules.particulars.update', $application), [
+                'total_program_fee' => 10000.00,
+                'owwa_deduction' => 15000.00,
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('owwa_deduction');
+    }
+
+    public function test_admin_payments_tab_stays_named_payments_and_soa_hub_renders_with_toggles_and_responsive_preview(): void
+    {
+        $admin = $this->createAdmin();
+        $trainee = $this->createTrainee();
+        $batch = $this->createBatch();
+        $application = $this->createApprovedApplication($trainee, $batch);
+
+        $paymentsIndex = $this->actingAs($admin)->get(route('admin.payment-schedules.index'));
+        $paymentsIndex->assertOk();
+        $paymentsIndex->assertSee('>Payments<', false);
+        $paymentsIndex->assertSee('Statements of Account (SOA)');
+        $paymentsIndex->assertSee(route('admin.payment-schedules.soa.index'));
+
+        $soaHub = $this->actingAs($admin)->get(route('admin.payment-schedules.soa.index'));
+        $soaHub->assertOk();
+        $soaHub->assertSee('id="soa-toggle-trainee-id"', false);
+        $soaHub->assertSee('id="soa-toggle-signatories"', false);
+        $soaHub->assertSee('data-pdf-auto-media="(min-width: 768px)"', false);
+        $soaHub->assertSee('id="btn-open-admin-soa-mobile"', false);
+        $soaHub->assertSee('id="admin-soa-mobile-modal"', false);
+        $soaHub->assertSee($application->enrollment_number);
+    }
+
+    public function test_admin_can_record_and_inline_update_both_or_number_and_physical_invoice_number(): void
+    {
+        $admin = $this->createAdmin();
+        $trainee = $this->createTrainee();
+        $batch = $this->createBatch();
+        $application = $this->createApprovedApplication($trainee, $batch);
+
+        $this->actingAs($admin)
+            ->post(route('admin.payment-schedules.transactions.store', $application), [
+                'amount' => 2000.00,
+                'transaction_type' => 'downpayment',
+                'paid_at' => now()->toDateString(),
+                'or_number' => '0240',
+                'physical_invoice_number' => '0088',
+                'notes' => 'Cash payment at cashier window.',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('saved');
+
+        $transaction = PaymentTransaction::query()
+            ->where('enrollment_application_id', $application->id)
+            ->firstOrFail();
+
+        $this->assertSame('0240', $transaction->or_number);
+        $this->assertSame('0088', $transaction->physical_invoice_number);
+        $this->assertNotNull($transaction->physical_invoice_issued_at);
+        $this->assertSame($admin->id, $transaction->physical_invoice_issued_by_id);
+
+        $this->actingAs($admin)
+            ->patch(route('admin.payment-schedules.transactions.or-number', $transaction), [
+                'or_number' => '0245',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('saved');
+
+        $this->actingAs($admin)
+            ->patch(route('admin.payment-schedules.transactions.physical-invoice', $transaction), [
+                'physical_invoice_number' => '0099',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('saved');
+
+        $transaction->refresh();
+        $this->assertSame('0245', $transaction->or_number);
+        $this->assertSame('0099', $transaction->physical_invoice_number);
+        $this->assertSame('0245', $application->refresh()->payment_receipt_number);
+    }
+
+    public function test_admin_particulars_ajax_preserves_existing_trainee_id_when_omitted(): void
+    {
+        $admin = $this->createAdmin();
+        $trainee = $this->createTrainee();
+        $batch = $this->createBatch();
+        $application = $this->createApprovedApplication($trainee, $batch);
+        $application->update(['trainee_id_number' => '2026-0602-052']);
+
+        // When Show Trainee ID is OFF, the form omits trainee_id_number; existing value must not be wiped.
+        $this->actingAs($admin)
+            ->patchJson(route('admin.payment-schedules.particulars.update', $application), [
+                'total_program_fee' => 25000.00,
+                'owwa_deduction' => 5000.00,
+            ])
+            ->assertOk()
+            ->assertJson([
+                'success' => true,
+                'trainee_id_number' => '2026-0602-052',
+                'total_program_fee' => 25000.00,
+                'owwa_deduction' => 5000.00,
+                'net_amount_due' => 20000.00,
+                'remaining_balance' => 20000.00,
+            ]);
+
+        $this->assertSame('2026-0602-052', $application->refresh()->trainee_id_number);
+    }
+
+    public function test_trainee_payments_shows_transactions_first_desktop_auto_preview_and_phone_click_modal(): void
+    {
+        $trainee = $this->createTrainee();
+        $batch = $this->createBatch();
+        $application = $this->createApprovedApplication($trainee, $batch);
+
+        PaymentTransaction::create([
+            'enrollment_application_id' => $application->id,
+            'user_id' => $trainee->id,
+            'amount' => 2000.00,
+            'payment_channel' => 'onsite',
+            'transaction_type' => 'downpayment',
+            'or_number' => 'OR-7711',
+            'physical_invoice_number' => 'INV-0412',
+            'status' => PaymentTransaction::STATUS_VERIFIED,
+            'paid_at' => now(),
+        ]);
+
+        $response = $this->actingAs($trainee)->get(route('trainee.payments'));
+        $response->assertOk();
+        $response->assertSee('OR-7711');
+        $response->assertSee('INV-0412');
+        $response->assertSee('id="trainee-soa-desktop-viewer"', false);
+        $response->assertSee('data-pdf-auto-media="(min-width: 768px)"', false);
+        $response->assertSee('id="btn-open-trainee-soa"', false);
+        $response->assertSee('id="trainee-soa-modal"', false);
+        $response->assertSee('data-pdf-lazy', false);
+
+        // On mobile vertical flow, Payment History & Receipt Ledger appears BEFORE the SOA preview panel
+        $html = $response->getContent();
+        $ledgerPos = strpos($html, 'Payment History &amp; Receipt Ledger');
+        $soaViewerPos = strpos($html, 'id="trainee-soa-desktop-viewer"');
+        $soaButtonPos = strpos($html, 'id="btn-open-trainee-soa"');
+        $this->assertNotFalse($ledgerPos);
+        $this->assertNotFalse($soaViewerPos);
+        $this->assertNotFalse($soaButtonPos);
+        $this->assertLessThan($soaViewerPos, $ledgerPos);
+        $this->assertLessThan($soaButtonPos, $ledgerPos);
+
+        // Revision endpoint returns opaque digest with hardened headers
+        $revResponse = $this->actingAs($trainee)
+            ->getJson(route('trainee.payments.soa.revision', ['enrollment_id' => $application->id]));
+        $revResponse->assertOk()->assertJsonStructure(['revision']);
+        $this->assertSame('nosniff', $revResponse->headers->get('X-Content-Type-Options'));
+        $this->assertStringContainsString('no-store', (string) $revResponse->headers->get('Cache-Control'));
+    }
+
+    public function test_graduated_alumni_retains_read_only_soa_access_and_idor_is_blocked(): void
+    {
+        $graduate = $this->createTrainee();
+        $otherTrainee = $this->createTrainee();
+        $batch = $this->createBatch();
+
+        $graduatedApp = $this->createApprovedApplication($graduate, $batch);
+        $graduatedApp->update(['learning_status' => EnrollmentApplication::LEARNING_GRADUATED]);
+
+        $otherApp = $this->createApprovedApplication($otherTrainee, $batch);
+
+        // Graduate can view read-only payment summary & SOA (no payment submission forms)
+        $page = $this->actingAs($graduate)->get(route('trainee.payments'));
+        $page->assertOk();
+        $page->assertSee('Payment summary');
+        $page->assertSee('Statement of Account (SOA)');
+        $page->assertDontSee(route('trainee.payments.tickets.store'));
+        $page->assertDontSee(route('trainee.payments.checkout'));
+
+        // Graduate can preview & download their SOA PDF with hardened headers
+        $preview = $this->actingAs($graduate)
+            ->get(route('trainee.payments.soa.preview', ['enrollment_id' => $graduatedApp->id]));
+        $preview->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertSame('nosniff', $preview->headers->get('X-Content-Type-Options'));
+        $this->assertStringContainsString('no-store', (string) $preview->headers->get('Cache-Control'));
+        $this->assertStringContainsString('inline;', (string) $preview->headers->get('Content-Disposition'));
+
+        $download = $this->actingAs($graduate)
+            ->get(route('trainee.payments.soa', ['enrollment_id' => $graduatedApp->id]));
+        $download->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertSame('nosniff', $download->headers->get('X-Content-Type-Options'));
+        $this->assertStringContainsString('attachment;', (string) $download->headers->get('Content-Disposition'));
+
+        // IDOR protection: cannot access another trainee's enrollment SOA or revision
+        $this->actingAs($graduate)
+            ->get(route('trainee.payments.soa', ['enrollment_id' => $otherApp->id]))
+            ->assertNotFound();
+        $this->actingAs($graduate)
+            ->get(route('trainee.payments.soa.preview', ['enrollment_id' => $otherApp->id]))
+            ->assertNotFound();
+        $this->actingAs($graduate)
+            ->getJson(route('trainee.payments.soa.revision', ['enrollment_id' => $otherApp->id]))
+            ->assertNotFound();
+    }
+
+    public function test_document_studio_re_enables_program_specific_soa_and_editor_toggles(): void
+    {
+        $admin = $this->createAdmin();
+        $program = TrainingProgram::create([
+            'name' => 'Caregiving NC II',
+            'code' => 'CG-SOA-TEST',
+            'tuition_fee' => 22000,
+        ]);
+
+        $index = $this->actingAs($admin)->get(route('admin.document-studio.index', ['program_id' => $program->id]));
+        $index->assertOk();
+        $index->assertSee('Statement of Account (SOA)');
+        $index->assertSee('Customize Program SOA');
+
+        $soaTemplate = DocumentTemplate::create([
+            'name' => 'SOA — Caregiving NC II',
+            'slug' => 'soa-caregiving-nc-ii-custom',
+            'document_kind' => DocumentTemplate::KIND_SOA,
+            'engine' => DocumentTemplate::ENGINE_PDFME,
+            'training_program_id' => $program->id,
+            'draft_revision' => 1,
+            'draft_state' => [
+                'schema_version' => '1.0',
+                'engine' => 'pdfme',
+                'page' => ['width_mm' => 215.9, 'height_mm' => 279.4],
+                'schemas' => [[
+                    ['name' => 'trainee_name', 'type' => 'text', 'content' => '{{trainee_name}}', 'position' => ['x' => 16, 'y' => 50], 'width' => 120, 'height' => 10],
+                    ['name' => 'soa_ledger', 'type' => 'table', 'binding' => '{{soa_ledger}}', 'content' => '[]', 'position' => ['x' => 16, 'y' => 110], 'width' => 180, 'height' => 60],
+                ]],
+            ],
+            'created_by_id' => $admin->id,
+        ]);
+
+        $editor = $this->actingAs($admin)->get(route('admin.document-studio.edit', $soaTemplate));
+        $editor->assertOk();
+        $editor->assertSee('id="toggle-soa-editor-trainee-id"', false);
+        $editor->assertSee('id="toggle-soa-editor-signatories"', false);
+    }
+
+    private function createAdmin(): User
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        RolePermissionMatrix::syncUser($admin);
+
+        return $admin;
+    }
+
+    private function createTrainee(): User
+    {
+        $trainee = User::factory()->create(['role' => 'trainee']);
+        RolePermissionMatrix::syncUser($trainee);
+
+        return $trainee;
+    }
+
+    private function createBatch(): TrainingBatch
+    {
+        $program = TrainingProgram::firstOrCreate(
+            ['code' => 'CG-NCII'],
+            [
+                'name' => 'Caregiving NC II',
+                'tuition_fee' => 22000,
+                'is_active' => true,
+            ],
+        );
+
+        return TrainingBatch::create([
+            'training_program_id' => $program->id,
+            'name' => 'Batch 2',
+            'year' => 2026,
+            'status' => 'active',
+            'am_capacity' => 25,
+            'pm_capacity' => 25,
+            'enrollment_starts_at' => now()->subMonths(2),
+            'enrollment_ends_at' => now()->addMonth(),
+        ]);
+    }
+
+    private function createApprovedApplication(User $user, TrainingBatch $batch): EnrollmentApplication
+    {
+        return EnrollmentApplication::create([
+            'user_id' => $user->id,
+            'training_program_id' => $batch->training_program_id,
+            'training_batch_id' => $batch->id,
+            'email' => $user->email,
+            'program' => 'Caregiving NC II',
+            'first_name' => 'Juan',
+            'last_name' => 'Dela Cruz',
+            'birth_date' => '1998-05-12',
+            'gender' => 'Male',
+            'contact_number' => '09180000000',
+            'schedule_preference' => 'AM',
+            'street' => 'San Jose St.',
+            'barangay' => 'Poblacion',
+            'city' => 'Naga City',
+            'province' => 'Camarines Sur',
+            'zip_code' => '4400',
+            'educational_attainment' => 'College Graduate',
+            'school_name' => 'University of Nueva Caceres',
+            'year_graduated' => 2022,
+            'birth_certificate_path' => 'enrollment-documents/test/birth-certificate.pdf',
+            'education_document_path' => 'enrollment-documents/test/education-document.pdf',
+            'good_moral_certificate_path' => 'enrollment-documents/test/good-moral-certificate.pdf',
+            'id_photo_path' => 'enrollment-documents/test/id-photo.jpg',
+            'signature_path' => 'enrollment-documents/test/signature.png',
+            'document_review' => [
+                'birth-certificate' => ['status' => 'accepted', 'note' => null],
+                'education-document' => ['status' => 'accepted', 'note' => null],
+                'good-moral-certificate' => ['status' => 'accepted', 'note' => null],
+                'id-photo' => ['status' => 'accepted', 'note' => null],
+                'signature' => ['status' => 'accepted', 'note' => null],
+            ],
+            'documents_reviewed_at' => now(),
+            'status' => EnrollmentApplication::STATUS_APPROVED,
+            'review_released_at' => now(),
+            'total_program_fee' => 22000.00,
+            'downpayment_amount' => 2000.00,
+            'total_paid_amount' => 0.00,
+            'payment_status' => EnrollmentApplication::PAYMENT_ONSITE_PENDING,
+            'payment_method' => 'onsite',
+        ]);
+    }
+}

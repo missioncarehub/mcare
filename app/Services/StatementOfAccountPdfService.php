@@ -4,12 +4,15 @@ namespace App\Services;
 
 use App\Models\EnrollmentApplication;
 use App\Models\PaymentTransaction;
+use App\Models\PublicSiteSetting;
 use App\Services\DocumentStudio\DocumentStudioRenderer;
 use App\Services\DocumentStudio\DocumentStudioService;
 use App\Services\DocumentStudio\PlaceholderRegistry;
 use FPDF;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
+use Symfony\Component\HttpFoundation\HeaderUtils;
 
 class StatementOfAccountPdfService
 {
@@ -18,19 +21,32 @@ class StatementOfAccountPdfService
         return $this->generateOnCanvas($application);
     }
 
-    public function generateBaseline(EnrollmentApplication $application): string
+    public function generateBaseline(EnrollmentApplication $application, ?bool $showTraineeId = null, ?bool $showSignatories = null): string
     {
-        return $this->generateOnCanvas($application, new FPDF('P', 'mm', 'Letter'));
+        return $this->generateOnCanvas($application, new FPDF('P', 'mm', 'Letter'), $showTraineeId, $showSignatories);
     }
 
-    public function generateOnCanvas(EnrollmentApplication $application, ?FPDF $studioCanvas = null): string
-    {
+    public function generateOnCanvas(
+        EnrollmentApplication $application,
+        ?FPDF $studioCanvas = null,
+        ?bool $showTraineeId = null,
+        ?bool $showSignatories = null,
+    ): string {
         $application->loadMissing([
             'batch.program',
             'trainingProgram',
             'user',
             'paymentTransactions',
         ]);
+
+        $siteSettings = Schema::hasTable('public_site_settings')
+            ? PublicSiteSetting::current()
+            : new PublicSiteSetting(PublicSiteSetting::defaultAttributes());
+
+        // When recording baseline drawing commands for Document Studio import ($studioCanvas !== null),
+        // default to including Trainee ID and Signatories so staff can toggle them inside the editor.
+        $includeTraineeId = $showTraineeId ?? ($studioCanvas !== null ? true : $siteSettings->soaShowTraineeId());
+        $includeSignatories = $showSignatories ?? ($studioCanvas !== null ? true : $siteSettings->soaShowSignatories());
 
         $programId = $application->training_program_id ?? $application->batch?->training_program_id;
         $activeStudioVersion = $studioCanvas ? null : app(DocumentStudioService::class)
@@ -165,16 +181,19 @@ class StatementOfAccountPdfService
         $pdf->SetFillColor(255, 255, 255);
         $pdf->Cell($valW2, $infoRowH, ' '.now()->format('F j, Y'), 1, 1, 'L', true);
 
-        // Row 2: Trainee ID No. & Batch & Schedule
+        // Row 2: Trainee ID No. (when enabled) or Enrollment No. & Batch & Schedule
         $pdf->SetFont('Arial', 'B', 8.5);
         $pdf->SetTextColor(80, 80, 80);
         $pdf->SetFillColor(246, 248, 250);
-        $pdf->Cell($lblW1, $infoRowH, ' Trainee ID No.:', 1, 0, 'L', true);
+        $pdf->Cell($lblW1, $infoRowH, $includeTraineeId ? ' Trainee ID No.:' : ' Enrollment No.:', 1, 0, 'L', true);
 
         $pdf->SetFont('Arial', 'B', 9.5);
         $pdf->SetTextColor(75, 27, 95);
         $pdf->SetFillColor(255, 255, 255);
-        $pdf->Cell($valW1, $infoRowH, ' '.($application->trainee_id_number ?: 'Pending assignment'), 1, 0, 'L', true);
+        $row2IdValue = $includeTraineeId
+            ? ($application->trainee_id_number ?: 'Pending assignment')
+            : ($application->enrollment_number ?: 'N/A');
+        $pdf->Cell($valW1, $infoRowH, ' '.$this->latin((string) $row2IdValue), 1, 0, 'L', true);
 
         $pdf->SetFont('Arial', 'B', 8.5);
         $pdf->SetTextColor(80, 80, 80);
@@ -201,7 +220,7 @@ class StatementOfAccountPdfService
         // ----------------------------------------------------
         // 4. Particulars & Tuition Assessment Table (Full Width)
         // ----------------------------------------------------
-        $totalFee = (float) ($application->total_program_fee ?? 22150.00);
+        $totalFee = (float) ($application->total_program_fee ?? 22000.00);
         $owwaDeduction = (float) ($application->owwa_deduction ?? 0.00);
         $totalDue = $application->netAmountDue();
 
@@ -255,20 +274,28 @@ class StatementOfAccountPdfService
         $colBal = $contentWidth - ($colDate + $colOr + $colPaid); // 49.9 mm
         $ledgerRowH = 7.8;
 
-        // Table Header
-        $pdf->SetFont('Arial', 'B', 9.0);
-        $pdf->SetTextColor(60, 60, 60);
-        $pdf->SetFillColor(238, 242, 247);
-        $pdf->Cell($colDate, $ledgerRowH, 'Date Paid', 1, 0, 'C', true);
-        $pdf->Cell($colOr, $ledgerRowH, 'OR / Invoice No.', 1, 0, 'C', true);
-        $pdf->Cell($colPaid, $ledgerRowH, 'Amount Paid (PHP)', 1, 0, 'C', true);
-        $pdf->Cell($colBal, $ledgerRowH, 'Balance (PHP)', 1, 1, 'C', true);
-
         // Fetch verified transactions chronologically
         $transactions = $application->paymentTransactions
             ->where('status', PaymentTransaction::STATUS_VERIFIED)
             ->sortBy(fn (PaymentTransaction $tx): int => $tx->paid_at?->getTimestamp() ?? $tx->id)
             ->values();
+
+        // Keep layout crisp within single page when there are 9–12 rows; auto-paginate cleanly for 13+ rows
+        if ($transactions->count() > 8 && $transactions->count() <= 12) {
+            $ledgerRowH = max(5.6, round(62.4 / $transactions->count(), 2));
+        }
+
+        // Table Header
+        $renderLedgerHeader = function () use ($pdf, $colDate, $colOr, $colPaid, $colBal, $ledgerRowH): void {
+            $pdf->SetFont('Arial', 'B', 9.0);
+            $pdf->SetTextColor(60, 60, 60);
+            $pdf->SetFillColor(238, 242, 247);
+            $pdf->Cell($colDate, $ledgerRowH, 'Date Paid', 1, 0, 'C', true);
+            $pdf->Cell($colOr, $ledgerRowH, 'OR / Invoice No.', 1, 0, 'C', true);
+            $pdf->Cell($colPaid, $ledgerRowH, 'Amount Paid (PHP)', 1, 0, 'C', true);
+            $pdf->Cell($colBal, $ledgerRowH, 'Balance (PHP)', 1, 1, 'C', true);
+        };
+        $renderLedgerHeader();
 
         $runningBalance = $totalDue;
         $totalPaidSum = 0.0;
@@ -278,6 +305,13 @@ class StatementOfAccountPdfService
         $pdf->SetTextColor(20, 20, 20);
 
         foreach ($transactions as $tx) {
+            if ($studioCanvas === null && $pdf->GetY() + $ledgerRowH > 255.0) {
+                $pdf->AddPage();
+                $renderLedgerHeader();
+                $pdf->SetFont('Arial', '', 9.0);
+                $pdf->SetTextColor(20, 20, 20);
+            }
+
             $txAmount = (float) $tx->amount;
             $runningBalance = max(0.0, round($runningBalance - $txAmount, 2));
             $totalPaidSum += $txAmount;
@@ -293,7 +327,7 @@ class StatementOfAccountPdfService
 
             $pdf->Cell($colDate, $ledgerRowH, $dateString, 1, 0, 'C');
             $pdf->SetFont('Arial', '', strlen($orNumber) > 16 ? 7.8 : 9.0);
-            $pdf->Cell($colOr, $ledgerRowH, $orNumber, 1, 0, 'C');
+            $pdf->Cell($colOr, $ledgerRowH, $this->latin($orNumber), 1, 0, 'C');
             $pdf->SetFont('Arial', '', 9.0);
             $pdf->Cell($colPaid, $ledgerRowH, number_format($txAmount, 2).' ', 1, 0, 'R');
             $pdf->Cell($colBal, $ledgerRowH, number_format($runningBalance, 2).' ', 1, 1, 'R');
@@ -321,6 +355,12 @@ class StatementOfAccountPdfService
         $pdf->SetTextColor(20, 20, 20);
         $pdf->Cell($colBal, $ledgerRowH, '', 1, 1, 'R', true);
         $pdf->Ln(3.5);
+
+        // Ensure Summary + optional Signatories fit cleanly on current page (Letter height = 279.4mm)
+        $neededFooterHeight = $includeSignatories ? 59.0 : 26.0;
+        if ($studioCanvas === null && $pdf->GetY() + $neededFooterHeight > 272.0) {
+            $pdf->AddPage();
+        }
 
         // ----------------------------------------------------
         // 6. Summary of Account Box
@@ -351,51 +391,91 @@ class StatementOfAccountPdfService
         $pdf->Cell($contentWidth - 8.0, 5.0, '  '.$bulletChar.'   Outstanding Balance: PHP '.number_format($finalBalance, 2).' (as of '.now()->format('F j, Y').')', 0, 1, 'L');
 
         // ----------------------------------------------------
-        // 7. Signatories Section
+        // 7. Signatories Section (Optional — enabled via toggle slider)
         // ----------------------------------------------------
-        $signY = $summaryBoxY + 25.0;
-        $colSignWidth = ($contentWidth / 2) - 10.0;
+        if ($includeSignatories) {
+            $signY = $summaryBoxY + 25.0;
+            $colSignWidth = ($contentWidth / 2) - 10.0;
 
-        // Left: Prepared by
-        $pdf->SetXY($startX, $signY);
-        $pdf->SetFont('Arial', '', 9.0);
-        $pdf->SetTextColor(80, 80, 80);
-        $pdf->Cell($colSignWidth, 4.5, 'Prepared and Certified Correct by:', 0, 1, 'L');
+            // Left: Prepared by
+            $pdf->SetXY($startX, $signY);
+            $pdf->SetFont('Arial', '', 9.0);
+            $pdf->SetTextColor(80, 80, 80);
+            $pdf->Cell($colSignWidth, 4.5, 'Prepared and Certified Correct by:', 0, 1, 'L');
 
-        $lineY = $signY + 18.0;
-        $pdf->SetDrawColor(180, 180, 180);
-        $pdf->Line($startX, $lineY, $startX + $colSignWidth, $lineY);
+            $lineY = $signY + 18.0;
+            $pdf->SetDrawColor(180, 180, 180);
+            $pdf->Line($startX, $lineY, $startX + $colSignWidth, $lineY);
 
-        $pdf->SetXY($startX, $lineY + 2.0);
-        $pdf->SetFont('Arial', 'B', 10.0);
-        $pdf->SetTextColor(20, 20, 20);
-        $pdf->Cell($colSignWidth, 4.5, 'SALVACION A. COLLAO', 0, 1, 'L');
+            $pdf->SetXY($startX, $lineY + 2.0);
+            $pdf->SetFont('Arial', 'B', 10.0);
+            $pdf->SetTextColor(20, 20, 20);
+            $pdf->Cell($colSignWidth, 4.5, 'SALVACION A. COLLAO', 0, 1, 'L');
 
-        $pdf->SetX($startX);
-        $pdf->SetFont('Arial', '', 8.5);
-        $pdf->SetTextColor(100, 100, 100);
-        $pdf->Cell($colSignWidth, 4.0, 'TVI Accountant', 0, 1, 'L');
+            $pdf->SetX($startX);
+            $pdf->SetFont('Arial', '', 8.5);
+            $pdf->SetTextColor(100, 100, 100);
+            $pdf->Cell($colSignWidth, 4.0, 'TVI Accountant', 0, 1, 'L');
 
-        // Right: Noted by
-        $rightSignX = $startX + $colSignWidth + 20.0;
-        $pdf->SetXY($rightSignX, $signY);
-        $pdf->SetFont('Arial', '', 9.0);
-        $pdf->SetTextColor(80, 80, 80);
-        $pdf->Cell($colSignWidth, 4.5, 'Noted by:', 0, 1, 'L');
+            // Right: Noted by
+            $rightSignX = $startX + $colSignWidth + 20.0;
+            $pdf->SetXY($rightSignX, $signY);
+            $pdf->SetFont('Arial', '', 9.0);
+            $pdf->SetTextColor(80, 80, 80);
+            $pdf->Cell($colSignWidth, 4.5, 'Noted by:', 0, 1, 'L');
 
-        $pdf->Line($rightSignX, $lineY, $rightSignX + $colSignWidth, $lineY);
+            $pdf->Line($rightSignX, $lineY, $rightSignX + $colSignWidth, $lineY);
 
-        $pdf->SetXY($rightSignX, $lineY + 2.0);
-        $pdf->SetFont('Arial', 'B', 10.0);
-        $pdf->SetTextColor(20, 20, 20);
-        $pdf->Cell($colSignWidth, 4.5, 'MARICRIS N. COLLAO', 0, 1, 'L');
+            $pdf->SetXY($rightSignX, $lineY + 2.0);
+            $pdf->SetFont('Arial', 'B', 10.0);
+            $pdf->SetTextColor(20, 20, 20);
+            $pdf->Cell($colSignWidth, 4.5, 'MARICRIS N. COLLAO', 0, 1, 'L');
 
-        $pdf->SetX($rightSignX);
-        $pdf->SetFont('Arial', '', 8.5);
-        $pdf->SetTextColor(100, 100, 100);
-        $pdf->Cell($colSignWidth, 4.0, 'TVI Administrator', 0, 1, 'L');
+            $pdf->SetX($rightSignX);
+            $pdf->SetFont('Arial', '', 8.5);
+            $pdf->SetTextColor(100, 100, 100);
+            $pdf->Cell($colSignWidth, 4.0, 'TVI Administrator', 0, 1, 'L');
+        }
 
         return $pdf->Output('S');
+    }
+
+    /**
+     * Opaque SHA-256 digest reflecting all authoritative inputs to an enrollment's SOA.
+     * Safe to return to browsers for live preview refresh polling without exposing source rows.
+     */
+    public function revisionDigest(EnrollmentApplication $application): string
+    {
+        $application->loadMissing('batch');
+        $programId = $application->training_program_id ?? $application->batch?->training_program_id;
+        $version = app(DocumentStudioService::class)->resolveActiveVersion('soa', $programId);
+        $siteSettings = Schema::hasTable('public_site_settings')
+            ? PublicSiteSetting::current()
+            : new PublicSiteSetting(PublicSiteSetting::defaultAttributes());
+
+        $payments = $application->paymentTransactions()
+            ->orderBy('id')
+            ->get([
+                'id',
+                'amount',
+                'status',
+                'payment_channel',
+                'transaction_type',
+                'reference_number',
+                'or_number',
+                'physical_invoice_number',
+                'paid_at',
+                'verified_at',
+                'updated_at',
+            ]);
+
+        return hash('sha256', json_encode([
+            $version?->id,
+            $siteSettings->soaShowTraineeId(),
+            $siteSettings->soaShowSignatories(),
+            $application->getRawOriginal(),
+            $payments->toArray(),
+        ], JSON_THROW_ON_ERROR));
     }
 
     public function downloadResponse(EnrollmentApplication $application): Response
@@ -405,13 +485,14 @@ class StatementOfAccountPdfService
         $traineeSlug = str($application->first_name.' '.$application->last_name)
             ->slug()
             ->toString() ?: 'trainee-'.$application->id;
-
-        $filename = 'MCARE-SOA-'.$application->enrollment_number.'-'.$traineeSlug.'.pdf';
+        $safeEnrollment = preg_replace('/[^A-Za-z0-9_-]+/', '-', (string) $application->enrollment_number) ?: 'record-'.$application->id;
+        $filename = 'MCARE-SOA-'.$safeEnrollment.'-'.$traineeSlug.'.pdf';
 
         return response($pdfBinary, 200, [
             'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'attachment; filename="'.$filename.'"',
-            'Cache-Control' => 'no-cache, no-store, must-revalidate',
+            'Content-Disposition' => HeaderUtils::makeDisposition(HeaderUtils::DISPOSITION_ATTACHMENT, $filename),
+            'Cache-Control' => 'private, no-store, must-revalidate',
+            'X-Content-Type-Options' => 'nosniff',
             'Pragma' => 'no-cache',
             'Expires' => '0',
         ]);
@@ -420,11 +501,13 @@ class StatementOfAccountPdfService
     public function inlineResponse(EnrollmentApplication $application): Response
     {
         $pdfBinary = $this->generate($application);
+        $safeEnrollment = preg_replace('/[^A-Za-z0-9_-]+/', '-', (string) $application->enrollment_number) ?: 'record-'.$application->id;
 
         return response($pdfBinary, 200, [
             'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'inline; filename="MCARE-SOA-'.$application->enrollment_number.'.pdf"',
-            'Cache-Control' => 'no-cache, no-store, must-revalidate',
+            'Content-Disposition' => HeaderUtils::makeDisposition(HeaderUtils::DISPOSITION_INLINE, 'MCARE-SOA-'.$safeEnrollment.'.pdf'),
+            'Cache-Control' => 'private, no-store, must-revalidate',
+            'X-Content-Type-Options' => 'nosniff',
         ]);
     }
 

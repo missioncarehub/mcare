@@ -293,6 +293,30 @@
                     @endif
                 </div>
 
+                @if($template->document_kind === 'soa' && $template->engine === 'pdfme')
+                <!-- SOA Optional Sections Sliders -->
+                <div class="space-y-2.5 p-3 rounded-xl bg-purple-50/70 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-900/50">
+                    <div>
+                        <span class="text-[11px] font-bold text-purple-900 dark:text-purple-200 uppercase tracking-wide block">SOA Optional Sections</span>
+                        <p class="text-[10px] text-purple-700/80 dark:text-purple-300/80 mt-0.5">Toggle Trainee ID and Signatory blocks directly on this SOA layout (supports Ctrl+Z Undo).</p>
+                    </div>
+                    <label class="flex items-center justify-between gap-2 cursor-pointer text-xs font-medium text-gray-800 dark:text-gray-200">
+                        <span>Enable Trainee ID</span>
+                        <span class="relative inline-flex items-center">
+                            <input type="checkbox" role="switch" id="toggle-soa-editor-trainee-id" class="peer sr-only">
+                            <span class="h-5 w-9 rounded-full bg-gray-300 peer-checked:bg-purple-600 peer-focus-visible:ring-2 peer-focus-visible:ring-purple-500 peer-focus-visible:ring-offset-1 transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:h-4 after:w-4 after:rounded-full after:bg-white after:shadow-xs after:transition-transform peer-checked:after:translate-x-4"></span>
+                        </span>
+                    </label>
+                    <label class="flex items-center justify-between gap-2 cursor-pointer text-xs font-medium text-gray-800 dark:text-gray-200">
+                        <span>Enable Signatories</span>
+                        <span class="relative inline-flex items-center">
+                            <input type="checkbox" role="switch" id="toggle-soa-editor-signatories" class="peer sr-only">
+                            <span class="h-5 w-9 rounded-full bg-gray-300 peer-checked:bg-purple-600 peer-focus-visible:ring-2 peer-focus-visible:ring-purple-500 peer-focus-visible:ring-offset-1 transition-colors after:content-[''] after:top-0.5 after:left-0.5 after:h-4 after:w-4 after:rounded-full after:bg-white after:shadow-xs after:transition-transform peer-checked:after:translate-x-4"></span>
+                        </span>
+                    </label>
+                </div>
+                @endif
+
                 <!-- Add Element Actions -->
                 <div class="space-y-1.5">
                     <span class="text-[11px] font-semibold text-gray-400 uppercase">Insert Elements</span>

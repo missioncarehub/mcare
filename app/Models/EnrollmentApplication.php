@@ -440,10 +440,10 @@ class EnrollmentApplication extends Model
 
     public function remainingBalance(): float
     {
-        $fee = (float) ($this->total_program_fee ?? 22000.00);
+        $netDue = $this->netAmountDue();
         $paid = (float) ($this->total_paid_amount ?? 0.00);
 
-        return max(0.0, round($fee - $paid, 2));
+        return max(0.0, round($netDue - $paid, 2));
     }
 
     public function isDownpaymentSatisfied(): bool
@@ -484,12 +484,12 @@ class EnrollmentApplication extends Model
             $totalPaid = (float) $this->payment_amount;
         }
 
-        $totalFee = (float) ($this->total_program_fee ?? 22000.00);
+        $netDue = $this->netAmountDue();
         $downpayment = (float) ($this->downpayment_amount ?? 2000.00);
 
         $this->total_paid_amount = $totalPaid;
 
-        if ($totalPaid >= $totalFee) {
+        if ($totalPaid >= $netDue && ($totalPaid > 0 || (float) ($this->owwa_deduction ?? 0) > 0)) {
             $this->payment_status = self::PAYMENT_PAID;
         } elseif ($totalPaid >= $downpayment || $totalPaid > 0) {
             $this->payment_status = self::PAYMENT_PARTIALLY_PAID;

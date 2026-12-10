@@ -95,7 +95,7 @@ class DocumentStudioController extends Controller
                 'createdBy:id,name',
             ])
             ->withCount('versions')
-            ->whereIn('document_kind', [DocumentTemplate::KIND_COTC, DocumentTemplate::KIND_TOR])
+            ->whereIn('document_kind', [DocumentTemplate::KIND_COTC, DocumentTemplate::KIND_TOR, DocumentTemplate::KIND_SOA])
             ->orderByRaw('COALESCE(draft_updated_at, updated_at) DESC')
             ->orderByDesc('id');
 
@@ -216,7 +216,7 @@ class DocumentStudioController extends Controller
             'programs' => $programs,
             'selectedProgram' => $selectedProgram,
             'selectedProgramId' => $selectedProgramId,
-            'kinds' => [DocumentTemplate::KIND_COTC, DocumentTemplate::KIND_TOR],
+            'kinds' => [DocumentTemplate::KIND_COTC, DocumentTemplate::KIND_TOR, DocumentTemplate::KIND_SOA],
             'publishedDesigns' => $publishedDesigns,
             'previewFallbacks' => $previewFallbacks,
             'draftCount' => $draftCount,

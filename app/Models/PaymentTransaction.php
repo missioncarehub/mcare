@@ -38,6 +38,9 @@ class PaymentTransaction extends Model
         'payment_channel',
         'amount',
         'or_number',
+        'physical_invoice_number',
+        'physical_invoice_issued_at',
+        'physical_invoice_issued_by_id',
         'receipt_proof_path',
         'status',
         'paid_at',
@@ -52,6 +55,7 @@ class PaymentTransaction extends Model
             'amount' => 'decimal:2',
             'paid_at' => 'datetime',
             'verified_at' => 'datetime',
+            'physical_invoice_issued_at' => 'datetime',
         ];
     }
 
@@ -117,5 +121,10 @@ class PaymentTransaction extends Model
     public function verifier(): BelongsTo
     {
         return $this->belongsTo(User::class, 'verified_by_id');
+    }
+
+    public function physicalInvoiceIssuer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'physical_invoice_issued_by_id');
     }
 }

@@ -456,6 +456,12 @@ Route::middleware('throttle:global-web')->group(function () {
                     ->middleware('permission:payments.verify')
                     ->name('payment-schedules.index');
 
+                Route::get('/payment-scheduling/statements-of-account', [PaymentScheduleController::class, 'statementsOfAccount'])
+                    ->middleware('permission:payments.verify')
+                    ->name('payment-schedules.soa.index');
+                Route::patch('/payment-scheduling/soa-settings', [PaymentScheduleController::class, 'updateSoaSettings'])
+                    ->middleware(['permission:payments.verify', 'throttle:sensitive-mutation'])
+                    ->name('payment-schedules.soa.settings');
                 Route::get('/payment-scheduling/lookup', [PaymentScheduleController::class, 'lookupEnrollee'])
                     ->middleware(['permission:payments.verify', 'throttle:search'])
                     ->name('payment-schedules.lookup');
@@ -463,6 +469,9 @@ Route::middleware('throttle:global-web')->group(function () {
                 Route::patch('/payment-scheduling/{enrollmentApplication}', [PaymentScheduleController::class, 'update'])
                     ->middleware(['permission:payments.verify', 'throttle:sensitive-mutation'])
                     ->name('payment-schedules.update');
+                Route::patch('/payment-scheduling/{enrollmentApplication}/particulars', [PaymentScheduleController::class, 'updateParticulars'])
+                    ->middleware(['permission:payments.verify', 'throttle:sensitive-mutation'])
+                    ->name('payment-schedules.particulars.update');
 
                 Route::post('/payment-scheduling/{enrollmentApplication}/transactions', [PaymentScheduleController::class, 'storeTransaction'])
                     ->middleware(['permission:payments.verify', 'throttle:sensitive-mutation'])
@@ -471,6 +480,12 @@ Route::middleware('throttle:global-web')->group(function () {
                 Route::patch('/payment-scheduling/transactions/{transaction}/verify', [PaymentScheduleController::class, 'verifyTransaction'])
                     ->middleware(['permission:payments.verify', 'throttle:sensitive-mutation'])
                     ->name('payment-schedules.transactions.verify');
+                Route::patch('/payment-scheduling/transactions/{transaction}/or-number', [PaymentScheduleController::class, 'updateOrNumber'])
+                    ->middleware(['permission:payments.verify', 'throttle:sensitive-mutation'])
+                    ->name('payment-schedules.transactions.or-number');
+                Route::patch('/payment-scheduling/transactions/{transaction}/physical-invoice', [PaymentScheduleController::class, 'updatePhysicalInvoiceNumber'])
+                    ->middleware(['permission:payments.verify', 'throttle:sensitive-mutation'])
+                    ->name('payment-schedules.transactions.physical-invoice');
                 Route::get('/payment-scheduling/transactions/{transaction}/proof', [PaymentScheduleController::class, 'receiptProof'])
                     ->middleware(['permission:payments.verify', 'throttle:document-downloads'])
                     ->name('payment-schedules.transactions.proof');
@@ -995,6 +1010,21 @@ Route::middleware('throttle:global-web')->group(function () {
                     ->middleware(['permission:cotc.download', 'throttle:document-downloads'])
                     ->name('cotc.download');
 
+                // Financial history and Statement of Account stay readable after graduation for transparency;
+                // payment submission routes remain gated under active.training below.
+                Route::get('/payments', [TraineeDashboardController::class, 'payments'])
+                    ->middleware('permission:payments.view')
+                    ->name('payments');
+                Route::get('/payments/statement-of-account', [TraineeDashboardController::class, 'downloadStatementOfAccount'])
+                    ->middleware(['permission:payments.view', 'throttle:document-downloads'])
+                    ->name('payments.soa');
+                Route::get('/payments/statement-of-account/preview', [TraineeDashboardController::class, 'previewStatementOfAccount'])
+                    ->middleware(['permission:payments.view', 'throttle:document-downloads'])
+                    ->name('payments.soa.preview');
+                Route::get('/payments/statement-of-account/revision', [TraineeDashboardController::class, 'statementOfAccountRevision'])
+                    ->middleware(['permission:payments.view', 'throttle:search'])
+                    ->name('payments.soa.revision');
+
                 Route::middleware('active.training')->group(function () {
                     Route::get('/stream', [TraineeDashboardController::class, 'stream'])
                         ->middleware('permission:announcements.view')
@@ -1002,9 +1032,6 @@ Route::middleware('throttle:global-web')->group(function () {
                     Route::get('/modules', [TraineeDashboardController::class, 'modules'])
                         ->middleware('permission:modules.view')
                         ->name('modules.index');
-                    Route::get('/payments', [TraineeDashboardController::class, 'payments'])
-                        ->middleware('permission:payments.view')
-                        ->name('payments');
                     Route::post('/payments/tickets', [TraineeDashboardController::class, 'generateOnsiteTicket'])
                         ->middleware(['permission:payments.view', 'throttle:sensitive-mutation'])
                         ->name('payments.tickets.store');
@@ -1017,12 +1044,6 @@ Route::middleware('throttle:global-web')->group(function () {
                     Route::post('/payments/upload-proof', [TraineeDashboardController::class, 'uploadPaymentProof'])
                         ->middleware(['permission:payments.view', 'throttle:sensitive-mutation'])
                         ->name('payments.upload-proof');
-                    Route::get('/payments/statement-of-account', [TraineeDashboardController::class, 'downloadStatementOfAccount'])
-                        ->middleware(['permission:payments.view', 'throttle:document-downloads'])
-                        ->name('payments.soa');
-                    Route::get('/payments/statement-of-account/preview', [TraineeDashboardController::class, 'previewStatementOfAccount'])
-                        ->middleware(['permission:payments.view', 'throttle:document-downloads'])
-                        ->name('payments.soa.preview');
                     Route::get('/modules/{module}', [TraineeDashboardController::class, 'viewModule'])
                         ->middleware('permission:modules.view')
                         ->name('modules.show');

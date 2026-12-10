@@ -757,37 +757,114 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         };
 
-        loadPdfDocument(url).then((pdf) => {
-            pdfDoc = pdf;
-            if (totalPagesEl) totalPagesEl.textContent = String(pdf.numPages);
-            fitCurrentPage();
-        }).catch((error) => {
-            const status = error?.status;
-            const contentType = error?.contentType;
-            const detail = status
-                ? `HTTP ${status}`
-                : contentType
-                    ? `content-type ${contentType}`
-                    : (error?.message || 'canvas viewer error');
+        const isSoaViewer = container.dataset.pdfKind === 'soa';
+        const autoMedia = container.dataset.pdfAutoMedia || '';
+        const isLazy = container.hasAttribute('data-pdf-lazy');
+        let hasLoaded = false;
+        let isLoading = false;
 
-            if (status === 404 || status === 403 || status === 429) {
-                if (loadingEl) {
-                    const label = status === 404
-                        ? 'The lesson file is not on this server yet. Re-upload the module on Hostinger.'
-                        : status === 403
-                            ? 'This lesson is no longer available on your account.'
-                            : 'You opened this lesson too many times in a short window. Wait a minute and reload.';
-
-                    loadingEl.innerHTML = `<div class="p-6 text-center text-sm text-red-300">${label}<br><span class="text-xs text-slate-400">${detail}</span></div>`;
+        const buildRequestUrl = (bustCache = false) => {
+            if (!bustCache && !container.dataset.pdfRevision) return url;
+            try {
+                const target = new URL(url, window.location.origin);
+                if (container.dataset.pdfRevision) {
+                    target.searchParams.set('v', container.dataset.pdfRevision);
                 }
-                return;
+                if (bustCache) {
+                    target.searchParams.set('t', String(Date.now()));
+                }
+                return target.toString();
+            } catch {
+                return url;
+            }
+        };
+
+        const loadDocument = (force = false) => {
+            if (isLoading && !force) return;
+            if (hasLoaded && !force) return;
+            isLoading = true;
+            if (loadingEl) {
+                loadingEl.style.display = 'flex';
+                const loadingText = loadingEl.querySelector('[data-pdf-loading-text]');
+                if (loadingText) {
+                    loadingText.textContent = isSoaViewer ? 'Loading Statement of Account...' : 'Loading document...';
+                }
             }
 
-            // Any other failure (pdf.js parse error, worker blocked, corrupted
-            // bytes) falls back to the browser's built-in PDF renderer so the
-            // trainee can still read the lesson.
-            swapToNativePdfViewer(`Canvas viewer fallback active (${detail}).`);
+            loadPdfDocument(buildRequestUrl(force)).then((pdf) => {
+                pdfDoc = pdf;
+                hasLoaded = true;
+                isLoading = false;
+                pageNum = Math.min(pageNum, pdf.numPages || 1);
+                if (totalPagesEl) totalPagesEl.textContent = String(pdf.numPages);
+                fitCurrentPage();
+            }).catch((error) => {
+                isLoading = false;
+                const status = error?.status;
+                const contentType = error?.contentType;
+                const detail = status
+                    ? `HTTP ${status}`
+                    : contentType
+                        ? `content-type ${contentType}`
+                        : (error?.message || 'canvas viewer error');
+
+                if (status === 404 || status === 403 || status === 429) {
+                    if (loadingEl) {
+                        const label = isSoaViewer
+                            ? (status === 429
+                                ? 'Too many preview requests. Wait a moment and try again.'
+                                : 'Statement of Account preview is currently unavailable.')
+                            : (status === 404
+                                ? 'The lesson file is not on this server yet. Re-upload the module on Hostinger.'
+                                : status === 403
+                                    ? 'This lesson is no longer available on your account.'
+                                    : 'You opened this lesson too many times in a short window. Wait a minute and reload.');
+
+                        const box = document.createElement('div');
+                        box.className = 'p-6 text-center text-sm text-red-300';
+                        box.append(document.createTextNode(label), document.createElement('br'));
+                        const metaSpan = document.createElement('span');
+                        metaSpan.className = 'text-xs text-slate-400';
+                        metaSpan.textContent = detail;
+                        box.append(metaSpan);
+                        loadingEl.replaceChildren(box);
+                    }
+                    return;
+                }
+
+                // Any other failure (pdf.js parse error, worker blocked, corrupted
+                // bytes) falls back to the browser's built-in PDF renderer.
+                swapToNativePdfViewer(`Canvas viewer fallback active (${detail}).`);
+            });
+        };
+
+        container.addEventListener('pdf-viewer:open', () => loadDocument(false));
+        container.addEventListener('pdf-viewer:refresh', (event) => {
+            const nextRev = event?.detail?.revision;
+            if (typeof nextRev === 'string' && nextRev === container.dataset.pdfRevision) return;
+            if (typeof nextRev === 'string') {
+                container.dataset.pdfRevision = nextRev;
+            }
+            const dialog = container.closest('dialog');
+            const matchesViewport = !autoMedia || window.matchMedia(autoMedia).matches;
+            if ((!dialog || dialog.open) && matchesViewport && (hasLoaded || !isLazy)) {
+                loadDocument(true);
+            }
         });
+
+        if (autoMedia && typeof window.matchMedia === 'function') {
+            const mq = window.matchMedia(autoMedia);
+            if (mq.matches) {
+                loadDocument(false);
+            }
+            mq.addEventListener?.('change', (e) => {
+                if (e.matches && !hasLoaded) {
+                    loadDocument(false);
+                }
+            });
+        } else if (!isLazy) {
+            loadDocument(false);
+        }
 
         if (containerWrapper && 'ResizeObserver' in window) {
             let resizeTimer = null;
@@ -801,6 +878,23 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     document.querySelectorAll('[data-pdf-canvas-viewer]').forEach(initPdfCanvasViewer);
+
+    // Progressive enhancement fallback for <dialog closedby="any"> on browsers without closedBy (e.g. Safari)
+    if (typeof HTMLDialogElement !== 'undefined' && !('closedBy' in HTMLDialogElement.prototype)) {
+        const isOutsideDialog = (event, dlg) => {
+            const rect = dlg.getBoundingClientRect();
+            return event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom;
+        };
+        document.querySelectorAll('dialog[closedby="any"]').forEach((dlg) => {
+            let pressedOutside = false;
+            dlg.addEventListener('pointerdown', (e) => { pressedOutside = isOutsideDialog(e, dlg); });
+            dlg.addEventListener('pointerup', (e) => {
+                if (pressedOutside && isOutsideDialog(e, dlg)) {
+                    dlg.close();
+                }
+            });
+        });
+    }
 
     document.querySelectorAll('[data-lesson-document]').forEach((root) => {
         const toggle = root.querySelector('[data-lesson-document-toggle]');

@@ -184,7 +184,7 @@ class TraineeDashboardController extends Controller
         Request $request,
         \App\Services\StatementOfAccountPdfService $soaService,
     ): \Illuminate\Http\Response|\Illuminate\Http\RedirectResponse {
-        $application = $this->approvedApplicationFor($request);
+        $application = $this->approvedApplicationForPayment($request);
 
         if (! $application) {
             return redirect()
@@ -199,7 +199,7 @@ class TraineeDashboardController extends Controller
         Request $request,
         \App\Services\StatementOfAccountPdfService $soaService,
     ): \Illuminate\Http\Response|\Illuminate\Http\RedirectResponse {
-        $application = $this->approvedApplicationFor($request);
+        $application = $this->approvedApplicationForPayment($request);
 
         if (! $application) {
             return redirect()
@@ -210,9 +210,24 @@ class TraineeDashboardController extends Controller
         return $soaService->downloadResponse($application);
     }
 
+    public function statementOfAccountRevision(
+        Request $request,
+        \App\Services\StatementOfAccountPdfService $soaService,
+    ): \Illuminate\Http\JsonResponse {
+        $application = $this->approvedApplicationForPayment($request);
+        abort_unless($application, 404);
+
+        return response()->json([
+            'revision' => $soaService->revisionDigest($application),
+        ], 200, [
+            'Cache-Control' => 'private, no-store, must-revalidate',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
     public function payments(Request $request): View|RedirectResponse
     {
-        $application = $this->approvedApplicationFor($request);
+        $application = $this->approvedApplicationForPayment($request);
 
         if (! $application) {
             return redirect()
@@ -220,8 +235,19 @@ class TraineeDashboardController extends Controller
                 ->with('payment_notice', 'Your trainee dashboard opens after admin approval.');
         }
 
-        $application->load(['paymentTransactions.recordedByAdmin', 'paymentTransactions.verifier']);
+        $application->load(['batch.program', 'trainingProgram', 'paymentTransactions.recordedByAdmin', 'paymentTransactions.verifier']);
         $remainingBalance = $application->remainingBalance();
+        $canSubmitPayment = ! $application->is_historical_record
+            && in_array($application->learning_status, [null, EnrollmentApplication::LEARNING_ACTIVE], true);
+        $approvedEnrollments = EnrollmentApplication::query()
+            ->with(['batch.program', 'trainingProgram'])
+            ->where('user_id', $request->user()->id)
+            ->where('status', EnrollmentApplication::STATUS_APPROVED)
+            ->latest('id')
+            ->get();
+        $siteSettings = \Illuminate\Support\Facades\Schema::hasTable('public_site_settings')
+            ? \App\Models\PublicSiteSetting::current()
+            : new \App\Models\PublicSiteSetting(\App\Models\PublicSiteSetting::defaultAttributes());
 
         return $this->portalView($request, 'trainee.payments', [
             'transactions' => $application->paymentTransactions,
@@ -229,6 +255,10 @@ class TraineeDashboardController extends Controller
             'downpayment' => (float) ($application->downpayment_amount ?? 2000.00),
             'totalPaid' => (float) ($application->total_paid_amount ?? 0.00),
             'balance' => $remainingBalance,
+            'canSubmitPayment' => $canSubmitPayment,
+            'approvedEnrollments' => $approvedEnrollments,
+            'soaRevision' => app(\App\Services\StatementOfAccountPdfService::class)->revisionDigest($application),
+            'soaShowTraineeId' => $siteSettings->soaShowTraineeId(),
             'activeOnsiteTicket' => $application->paymentTransactions->first(
                 fn (PaymentTransaction $transaction): bool => $transaction->isOnsiteTicket(),
             ),
@@ -1148,6 +1178,19 @@ class TraineeDashboardController extends Controller
                 'Learning files and downloads are closed while a module is submitted or completed.'
             );
         }
+    }
+
+    private function approvedApplicationForPayment(Request $request): ?EnrollmentApplication
+    {
+        if ($request->filled('enrollment_id')) {
+            return EnrollmentApplication::query()
+                ->where('user_id', $request->user()->id)
+                ->where('status', EnrollmentApplication::STATUS_APPROVED)
+                ->whereKey((int) $request->query('enrollment_id'))
+                ->firstOrFail();
+        }
+
+        return $this->approvedApplicationFor($request);
     }
 
     private function approvedApplicationFor(Request $request): ?EnrollmentApplication

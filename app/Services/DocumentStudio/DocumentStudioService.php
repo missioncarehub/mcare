@@ -1283,6 +1283,7 @@ class DocumentStudioService
         $kinds = [
             DocumentTemplate::KIND_COTC => 'Certificate of Training Completion (COTC)',
             DocumentTemplate::KIND_TOR => 'Official Transcript of Records (TOR)',
+            DocumentTemplate::KIND_SOA => 'Statement of Account (SOA)',
         ];
 
         $summary = [];
