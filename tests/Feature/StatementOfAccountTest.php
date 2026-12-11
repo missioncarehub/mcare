@@ -537,7 +537,9 @@ class StatementOfAccountTest extends TestCase
         $this->actingAs($trainee->fresh())
             ->get(route('trainee.payments'))
             ->assertOk()
-            ->assertSee('grid-template-columns: repeat(4, minmax(0, 1fr))', false)
+            ->assertSee('grid-template-columns: repeat(5, minmax(0, 1fr))', false)
+            ->assertSee('Graduate portal')
+            ->assertSee('dashboard-mobile-menu-graduate', false)
             ->assertSee('data-open-trainee-soa', false);
 
         // 4. Document Studio Index & SOA Editor: scrollable tabs + pill switches protected from admin_official.css radius override

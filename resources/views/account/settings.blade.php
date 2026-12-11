@@ -303,10 +303,16 @@
             const context = canvas.getContext('2d');
             let drawing = false;
             let signatureDrawn = false;
+            let lastCanvasWidth = 0;
 
-            function resizeCanvas() {
-                const image = signatureDrawn ? canvas.toDataURL('image/png') : null;
+            function resizeCanvas(force = false) {
                 const rect = canvas.getBoundingClientRect();
+                if (rect.width < 10 || rect.height < 10) return;
+                if (!force && lastCanvasWidth > 0 && Math.abs(rect.width - lastCanvasWidth) <= 2) return;
+                lastCanvasWidth = rect.width;
+                const image = signatureDrawn && signatureData.value.startsWith('data:image/png;base64,')
+                    ? signatureData.value
+                    : (signatureDrawn ? canvas.toDataURL('image/png') : null);
                 const ratio = window.devicePixelRatio || 1;
                 canvas.width = Math.max(Math.floor(rect.width * ratio), 1);
                 canvas.height = Math.max(Math.floor(rect.height * ratio), 1);
@@ -359,6 +365,9 @@
                 const mode = document.querySelector('input[name="registrar_signature_type"]:checked')?.value || 'draw';
                 drawPanel?.classList.toggle('hidden', mode !== 'draw');
                 uploadPanel?.classList.toggle('hidden', mode !== 'upload');
+                if (mode === 'draw') {
+                    window.requestAnimationFrame(() => resizeCanvas(true));
+                }
             }
 
             function restoreSignature(data) {
@@ -395,7 +404,7 @@
                 const file = uploadInput.files?.[0];
                 if (uploadName) uploadName.textContent = file ? `Selected: ${file.name}` : (existingSignatureSaved ? 'Previously saved. Upload a new image to replace it.' : 'No file selected');
             });
-            window.addEventListener('resize', resizeCanvas);
+            window.addEventListener('resize', () => resizeCanvas(false));
             form.addEventListener('submit', (event) => {
                 const mode = document.querySelector('input[name="registrar_signature_type"]:checked')?.value || 'draw';
                 if (mode === 'draw' && !signatureDrawn && !existingSignatureSaved) {
@@ -412,7 +421,7 @@
                     if (uploadName) uploadName.textContent = 'Upload a registrar signature image before saving.';
                 }
             });
-            resizeCanvas();
+            resizeCanvas(true);
             restoreSignature(restoredSignatureData);
             syncSignatureMode();
         })();

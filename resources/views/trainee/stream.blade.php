@@ -23,18 +23,18 @@
     </nav>
 
     <div class="lms-stream-layout">
-        <main class="lms-stream-feed">
+        <div class="lms-stream-feed">
             @if(isset($adminAnnouncements) && $adminAnnouncements->isNotEmpty())
                 <section class="space-y-4 mb-6" aria-label="Administrative notices">
                     @foreach($adminAnnouncements as $adminNotice)
-                        <article class="rounded-2xl border border-purple-200 bg-gradient-to-r from-purple-50 via-white to-sky-50 p-5 shadow-xs">
-                            <div class="flex items-start gap-3.5">
-                                <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-purple-700 text-white">
+                        <article class="rounded-2xl border border-purple-200 bg-gradient-to-r from-purple-50 via-white to-sky-50 p-4 sm:p-5 shadow-xs">
+                            <div class="flex items-start gap-3">
+                                <div class="hidden sm:flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-purple-700 text-white">
                                     <x-dashboard-icon :name="$adminNotice->kind === 'reminder' ? 'credit-card' : 'bullhorn'" class="h-5 w-5" />
                                 </div>
-                                <div class="min-w-0 flex-1 space-y-1">
+                                <div class="min-w-0 flex-1 space-y-1.5">
                                     <div class="flex flex-wrap items-center justify-between gap-2">
-                                        <div class="flex items-center gap-2">
+                                        <div class="flex flex-wrap items-center gap-1.5">
                                             <span class="rounded-md bg-purple-100 px-2 py-0.5 text-[11px] font-bold uppercase text-purple-800">
                                                 {{ $adminNotice->kind === 'reminder' ? 'Payment / Due Date Reminder' : 'Administration Notice' }}
                                             </span>
@@ -46,13 +46,13 @@
                                         </div>
                                         <span class="text-xs text-slate-500">{{ $adminNotice->posted_at?->diffForHumans() ?? 'Recently' }}</span>
                                     </div>
-                                    <h2 class="text-base font-bold text-slate-950">{{ $adminNotice->title }}</h2>
-                                    <p class="text-sm text-slate-700 leading-relaxed">{{ $adminNotice->message }}</p>
+                                    <h2 class="text-base font-bold text-slate-950 break-words">{{ $adminNotice->title }}</h2>
+                                    <p class="text-sm text-slate-700 leading-relaxed break-words">{{ $adminNotice->message }}</p>
                                     @if($adminNotice->kind === 'reminder')
-                                        <div class="pt-2">
-                                            <a href="{{ route('trainee.payments') }}" class="inline-flex items-center gap-1.5 text-xs font-bold text-purple-700 hover:text-purple-900 underline">
-                                                <span>Open Billing & Payment Dashboard</span>
-                                                <x-dashboard-icon name="arrow-right" class="h-3 w-3" />
+                                        <div class="pt-1">
+                                            <a href="{{ route('trainee.payments') }}" class="inline-flex min-h-10 items-center gap-1.5 text-xs font-bold text-purple-700 hover:text-purple-900 underline">
+                                                <span>Open Billing &amp; Payment Dashboard</span>
+                                                <x-dashboard-icon name="arrow-right" class="h-3.5 w-3.5" />
                                             </a>
                                         </div>
                                     @endif
@@ -104,26 +104,26 @@
             @if(method_exists($announcements, 'hasPages') && $announcements->hasPages())
                 <div class="lms-pagination">{{ $announcements->links() }}</div>
             @endif
-        </main>
+        </div>
 
         <aside class="lms-stream-sidebar" aria-label="Upcoming classwork">
             <section class="lms-side-card">
                 <div class="lms-side-card-heading">
                     <h2>Upcoming</h2>
-                    <a href="{{ route('trainee.schedule') }}">View calendar</a>
+                    <a href="{{ route('trainee.schedule') }}" class="inline-flex min-h-10 items-center">View calendar</a>
                 </div>
                 <div class="lms-upcoming-list">
                     @forelse($upcomingQuizzes as $quiz)
                         <a href="{{ $quiz->training_module_id ? route('trainee.modules.show', $quiz->training_module_id).'#assessments' : route('trainee.quizzes.show', $quiz) }}" class="lms-upcoming-item">
                             <span class="lms-upcoming-icon is-quiz"><x-dashboard-icon name="square-check" /></span>
-                            <span><strong>{{ $quiz->title }}</strong><small>Assessment - {{ $quiz->due_at?->format('M d, g:i A') ?? 'No due date' }}</small></span>
+                            <span class="min-w-0"><strong>{{ $quiz->title }}</strong><small>Assessment - {{ $quiz->due_at?->format('M d, g:i A') ?? 'No due date' }}</small></span>
                         </a>
                     @empty
                     @endforelse
                     @forelse($upcomingModules as $module)
                         <a href="{{ route('trainee.modules.show', $module) }}" class="lms-upcoming-item">
                             <span class="lms-upcoming-icon"><x-dashboard-icon name="book-open" /></span>
-                            <span><strong>{{ $module->title }}</strong><small>Material - {{ $module->due_at?->format('M d, g:i A') ?? 'No due date' }}</small></span>
+                            <span class="min-w-0"><strong>{{ $module->title }}</strong><small>Material - {{ $module->due_at?->format('M d, g:i A') ?? 'No due date' }}</small></span>
                         </a>
                     @empty
                     @endforelse

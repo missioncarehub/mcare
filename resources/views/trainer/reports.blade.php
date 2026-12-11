@@ -54,16 +54,16 @@
     </header>
 
     {{-- KPI cards --}}
-    <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <div class="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         @foreach($kpiCards as $card)
-            <div class="border border-stone-200 bg-white p-5">
-                <div class="flex items-start justify-between gap-3">
-                    <p class="text-sm text-stone-500">{{ $card['label'] }}</p>
-                    <span class="grid h-9 w-9 shrink-0 place-items-center rounded-lg ring-1 {{ $card['tone'] }}">
+            <div class="border border-stone-200 bg-white p-4 sm:p-5">
+                <div class="flex items-start justify-between gap-2 sm:gap-3">
+                    <p class="text-xs sm:text-sm text-stone-500">{{ $card['label'] }}</p>
+                    <span class="grid h-8 w-8 sm:h-9 sm:w-9 shrink-0 place-items-center rounded-lg ring-1 {{ $card['tone'] }}">
                         <x-dashboard-icon :name="$card['icon']" />
                     </span>
                 </div>
-                <p class="mt-2 text-3xl font-bold text-stone-950">{{ number_format($stats[$card['key']] ?? 0) }}</p>
+                <p class="mt-2 text-2xl sm:text-3xl font-bold text-stone-950">{{ number_format($stats[$card['key']] ?? 0) }}</p>
                 @if($card['key'] === 'modules')
                     <p class="mt-1 text-xs text-stone-500">{{ number_format($stats['total_modules']) }} in catalog for this batch</p>
                 @elseif($card['key'] === 'trainees')
@@ -140,7 +140,7 @@
     </div>
 
     {{-- Per-trainee table --}}
-    <section class="border border-stone-200 bg-white p-6">
+    <section class="border border-stone-200 bg-white p-4 sm:p-6">
         <div class="flex flex-wrap items-baseline justify-between gap-2">
             <div>
                 <h2 class="text-lg font-bold text-stone-950">Trainee progress</h2>
@@ -149,7 +149,36 @@
             <p class="text-xs text-stone-500">{{ $traineeRows->count() }} {{ Str::plural('trainee', $traineeRows->count()) }}</p>
         </div>
 
-        <div class="dashboard-table-wrap mt-4 overflow-x-auto">
+        <!-- Mobile Trainee Progress Cards (<md) -->
+        <div class="mt-4 divide-y divide-stone-200 border border-stone-200 md:hidden">
+            @forelse($traineeRows as $row)
+                <article class="space-y-2.5 p-3.5">
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="min-w-0">
+                            <p class="truncate font-bold text-slate-950">{{ $row['name'] }}</p>
+                            <p class="text-xs text-stone-500">{{ $row['schedule'] ?: 'Schedule TBA' }} · {{ $row['payment_status'] }}</p>
+                        </div>
+                        <span class="dashboard-pill shrink-0 {{ $row['learning_status'] === EnrollmentApplication::LEARNING_GRADUATED ? 'bg-indigo-50 text-indigo-700 ring-indigo-100' : 'bg-sky-50 text-sky-700 ring-sky-100' }}">
+                            {{ $row['learning_status_label'] }}
+                        </span>
+                    </div>
+                    <div class="flex items-center gap-2.5">
+                        <div class="h-2 flex-1 overflow-hidden rounded-full bg-stone-100" role="progressbar" aria-valuenow="{{ min(100, $row['progress_percent']) }}" aria-valuemin="0" aria-valuemax="100">
+                            <div class="h-full rounded-full bg-violet-500" style="width: {{ min(100, $row['progress_percent']) }}%"></div>
+                        </div>
+                        <span class="text-xs font-bold text-stone-800">{{ $row['progress_percent'] }}%</span>
+                    </div>
+                    <div class="flex items-center justify-between text-xs text-stone-600">
+                        <span>Completed: <strong class="text-emerald-700">{{ number_format($row['completed']) }}</strong></span>
+                        <span>In progress: <strong>{{ number_format($row['in_progress']) }}</strong></span>
+                    </div>
+                </article>
+            @empty
+                <p class="py-10 text-center text-sm text-slate-500">No approved trainees yet for this batch.</p>
+            @endforelse
+        </div>
+
+        <div class="dashboard-table-wrap mt-4 hidden overflow-x-auto md:block">
             <table class="dashboard-table w-full min-w-[52rem]">
                 <thead>
                     <tr>

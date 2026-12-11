@@ -222,10 +222,10 @@
                                         class="form-field mt-1.5 w-full bg-white font-bold"
                                         placeholder="0 to {{ rtrim(rtrim(number_format($maxPoints, 2), '0'), '.') }}"
                                     >
-                                    <div class="mt-2 flex flex-wrap gap-1.5">
-                                        <button type="button" class="rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-bold text-slate-700 hover:bg-slate-100" data-quick-score-target="score-{{ $question->id }}" data-quick-score="0">0</button>
-                                        <button type="button" class="rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-bold text-slate-700 hover:bg-slate-100" data-quick-score-target="score-{{ $question->id }}" data-quick-score="{{ round($maxPoints / 2, 2) }}">Half</button>
-                                        <button type="button" class="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100" data-quick-score-target="score-{{ $question->id }}" data-quick-score="{{ $maxPoints }}">Full ({{ rtrim(rtrim(number_format($maxPoints, 2), '0'), '.') }})</button>
+                                    <div class="mt-2 flex flex-wrap gap-2">
+                                        <button type="button" class="inline-flex min-h-10 items-center justify-center rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100" data-quick-score-target="score-{{ $question->id }}" data-quick-score="0">0</button>
+                                        <button type="button" class="inline-flex min-h-10 items-center justify-center rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100" data-quick-score-target="score-{{ $question->id }}" data-quick-score="{{ round($maxPoints / 2, 2) }}">Half</button>
+                                        <button type="button" class="inline-flex min-h-10 items-center justify-center rounded-md border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800 hover:bg-emerald-100" data-quick-score-target="score-{{ $question->id }}" data-quick-score="{{ $maxPoints }}">Full ({{ rtrim(rtrim(number_format($maxPoints, 2), '0'), '.') }})</button>
                                     </div>
                                     @error('scores.'.$question->id)
                                         <p class="mt-1 text-xs font-semibold text-rose-700">{{ $message }}</p>
@@ -277,9 +277,9 @@
                     <p class="text-xs text-slate-500">
                         Saving recalculates the final percentage against the {{ rtrim(rtrim(number_format((float) $quiz->passing_score_percent, 2), '0'), '.') }}% passing score and notifies the trainee.
                     </p>
-                    <div class="flex items-center gap-2">
-                        <a href="{{ $resultsUrl }}" class="secondary-action">Cancel</a>
-                        <button type="submit" class="primary-action">
+                    <div class="flex w-full flex-col-reverse gap-2 sm:w-auto sm:flex-row sm:items-center">
+                        <a href="{{ $resultsUrl }}" class="secondary-action w-full justify-center sm:w-auto">Cancel</a>
+                        <button type="submit" class="primary-action w-full justify-center sm:w-auto">
                             {{ $isPendingReview ? 'Save & finalize grade' : 'Update grade & feedback' }}
                         </button>
                     </div>

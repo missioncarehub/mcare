@@ -32,11 +32,11 @@
                         $inputDisabled = $locked || ! $canEvaluate;
                     @endphp
                     <details class="dashboard-panel p-0 {{ ! $canEvaluate ? 'opacity-70' : '' }}" @if($record && $record->status !== 'not_assessed') open @endif>
-                        <summary class="flex cursor-pointer list-none items-center justify-between gap-4 p-5">
-                            <span><span class="block font-bold text-slate-950">{{ $unit->title }}</span><span class="mt-1 block text-xs text-slate-500">{{ $unit->code ?: str($category)->headline() }} · {{ $unit->outcomes->count() }} outcomes</span></span>
-                            <span class="dashboard-pill {{ ! $canEvaluate ? 'bg-slate-100 text-slate-500 ring-slate-200' : ($record?->status === 'competent' ? 'bg-emerald-50 text-emerald-700 ring-emerald-100' : ($record?->status === 'not_yet_competent' ? 'bg-red-50 text-red-700 ring-red-100' : 'bg-slate-100 text-slate-600 ring-slate-200')) }}">{{ ! $canEvaluate ? 'Waiting for trainee' : $statuses[$record?->status ?? 'not_assessed'] }}</span>
+                        <summary class="flex flex-wrap sm:flex-nowrap cursor-pointer list-none items-start sm:items-center justify-between gap-3 p-4 sm:p-5">
+                            <span class="min-w-0 flex-1"><span class="block font-bold text-slate-950 break-words">{{ $unit->title }}</span><span class="mt-1 block text-xs text-slate-500">{{ $unit->code ?: str($category)->headline() }} · {{ $unit->outcomes->count() }} outcomes</span></span>
+                            <span class="dashboard-pill shrink-0 {{ ! $canEvaluate ? 'bg-slate-100 text-slate-500 ring-slate-200' : ($record?->status === 'competent' ? 'bg-emerald-50 text-emerald-700 ring-emerald-100' : ($record?->status === 'not_yet_competent' ? 'bg-red-50 text-red-700 ring-red-100' : 'bg-slate-100 text-slate-600 ring-slate-200')) }}">{{ ! $canEvaluate ? 'Waiting for trainee' : $statuses[$record?->status ?? 'not_assessed'] }}</span>
                         </summary>
-                        <div class="border-t border-slate-200 p-5">
+                        <div class="border-t border-slate-200 p-4 sm:p-5">
                             <input type="hidden" name="records[{{ $unit->id }}][unit_id]" value="{{ $unit->id }}">
                             @if($locked)<div class="mb-4 border border-amber-200 bg-amber-50 p-3 text-sm font-semibold text-amber-800">Locked after official document generation. An admin must reissue or resolve the official record.</div>@endif
                             @if(! $canEvaluate)
@@ -72,7 +72,7 @@
                 @endforeach
             </section>
         @endforeach
-        <div class="sticky bottom-4 flex justify-end border border-slate-200 bg-white p-4 shadow-lg"><button class="primary-action" type="submit">Save evaluation</button></div>
+        <div class="sticky bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] z-20 flex justify-end border border-slate-200 bg-white p-3.5 sm:p-4 shadow-lg lg:bottom-4"><button class="primary-action w-full sm:w-auto" type="submit">Save evaluation</button></div>
     </form>
     @endif
 </section>

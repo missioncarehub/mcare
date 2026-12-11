@@ -24,17 +24,17 @@
         </div>
     @elseif($previewKind === 'pdf')
         <div class="flex h-full min-h-0 flex-col bg-slate-900" data-pdf-canvas-viewer data-pdf-url="{{ $viewerUrl }}" data-pdf-fit-mode="page">
-            <div class="z-20 flex flex-wrap items-center justify-between gap-3 border-b border-slate-700 bg-slate-900 px-3 py-2.5 text-xs text-white sm:px-4">
-                <div class="flex items-center gap-2">
-                    <button type="button" class="rounded bg-slate-800 px-3 py-1.5 font-bold hover:bg-slate-700 disabled:opacity-40" data-pdf-prev disabled title="Previous page">&larr; Prev</button>
-                    <span class="font-medium text-slate-300">Page <span data-pdf-current-page>1</span> of <span data-pdf-total-pages>-</span></span>
-                    <button type="button" class="rounded bg-slate-800 px-3 py-1.5 font-bold hover:bg-slate-700 disabled:opacity-40" data-pdf-next disabled title="Next page">Next &rarr;</button>
+            <div class="z-20 flex flex-nowrap items-center justify-between gap-1.5 sm:gap-3 border-b border-slate-700 bg-slate-900 px-2 py-2 text-xs text-white sm:px-4">
+                <div class="flex items-center gap-1 sm:gap-2 shrink-0">
+                    <button type="button" class="inline-flex min-h-10 min-w-10 items-center justify-center rounded bg-slate-800 px-2 sm:px-3 py-1.5 font-bold hover:bg-slate-700 disabled:opacity-40" data-pdf-prev disabled title="Previous page" aria-label="Previous page">&larr;<span class="hidden sm:inline ml-1">Prev</span></button>
+                    <span class="whitespace-nowrap font-medium text-slate-300 text-[11px] sm:text-xs"><span class="hidden sm:inline">Page </span><span data-pdf-current-page>1</span> / <span data-pdf-total-pages>-</span></span>
+                    <button type="button" class="inline-flex min-h-10 min-w-10 items-center justify-center rounded bg-slate-800 px-2 sm:px-3 py-1.5 font-bold hover:bg-slate-700 disabled:opacity-40" data-pdf-next disabled title="Next page" aria-label="Next page"><span class="hidden sm:inline mr-1">Next</span>&rarr;</button>
                 </div>
-                <div class="flex items-center gap-2">
-                    <button type="button" class="rounded bg-slate-800 px-2.5 py-1.5 font-bold hover:bg-slate-700" data-pdf-zoom-out title="Zoom out">&minus;</button>
-                    <span class="min-w-12 text-center font-medium text-slate-300" data-pdf-zoom-level>Fit</span>
-                    <button type="button" class="rounded bg-slate-800 px-2.5 py-1.5 font-bold hover:bg-slate-700" data-pdf-zoom-in title="Zoom in">+</button>
-                    <button type="button" class="rounded bg-slate-800 px-2.5 py-1.5 font-bold text-slate-200 hover:bg-slate-700" data-pdf-fit-width title="Fit the full page">Fit Page</button>
+                <div class="flex items-center gap-1 sm:gap-2 shrink-0">
+                    <button type="button" class="inline-flex min-h-10 min-w-9 sm:min-w-10 items-center justify-center rounded bg-slate-800 px-2 py-1.5 font-bold hover:bg-slate-700" data-pdf-zoom-out title="Zoom out" aria-label="Zoom out">&minus;</button>
+                    <span class="min-w-9 sm:min-w-12 text-center font-medium text-slate-300 text-[11px] sm:text-xs tabular-nums" data-pdf-zoom-level>Fit</span>
+                    <button type="button" class="inline-flex min-h-10 min-w-9 sm:min-w-10 items-center justify-center rounded bg-slate-800 px-2 py-1.5 font-bold hover:bg-slate-700" data-pdf-zoom-in title="Zoom in" aria-label="Zoom in">+</button>
+                    <button type="button" class="inline-flex min-h-10 items-center justify-center rounded bg-slate-800 px-2 sm:px-2.5 py-1.5 font-bold text-slate-200 hover:bg-slate-700 text-[11px] sm:text-xs" data-pdf-fit-width title="Fit the full page"><span class="hidden sm:inline">Fit Page</span><span class="sm:hidden">Fit</span></button>
                 </div>
             </div>
             <div class="relative min-h-0 flex-1 overflow-auto p-3 sm:p-4" data-pdf-canvas-container>

@@ -123,9 +123,9 @@
                 </span>
                 <div class="flex items-center gap-2">
                     @if ($activeFilter === 'unread')
-                        <a href="{{ route('notifications.index', ['category' => $activeCategory->value]) }}" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-bold text-slate-700 hover:border-purple-200 hover:text-purple-800">Show all in category</a>
+                        <a href="{{ route('notifications.index', ['category' => $activeCategory->value]) }}" class="inline-flex min-h-10 items-center rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-bold text-slate-700 hover:border-purple-200 hover:text-purple-800">Show all in category</a>
                     @else
-                        <a href="{{ route('notifications.index', ['category' => $activeCategory->value, 'filter' => 'unread']) }}" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-bold text-slate-700 hover:border-purple-200 hover:text-purple-800">Unread only</a>
+                        <a href="{{ route('notifications.index', ['category' => $activeCategory->value, 'filter' => 'unread']) }}" class="inline-flex min-h-10 items-center rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-bold text-slate-700 hover:border-purple-200 hover:text-purple-800">Unread only</a>
                     @endif
                 </div>
             </div>
@@ -140,8 +140,8 @@
                         $item = \App\Support\Notifications\NotificationNormalizer::present($notification, $viewer);
                         $isHighPriority = in_array($item['priority'], ['high', 'urgent'], true);
                     @endphp
-                    <li class="flex flex-col gap-4 p-5 sm:flex-row sm:items-start sm:justify-between {{ $item['is_unread'] ? 'border-l-4 border-l-purple-600 bg-purple-50/40' : 'bg-white' }}">
-                        <div class="flex min-w-0 gap-4">
+                    <li class="flex flex-col gap-3 p-4 sm:flex-row sm:items-start sm:justify-between sm:gap-4 sm:p-5 {{ $item['is_unread'] ? 'border-l-4 border-l-purple-600 bg-purple-50/40' : 'bg-white' }}">
+                        <div class="flex min-w-0 gap-3 sm:gap-4">
                             <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl {{ $item['is_unread'] ? 'bg-purple-100 text-purple-700' : 'bg-slate-100 text-slate-600' }}">
                                 <x-dashboard-icon :name="$item['icon']" class="h-5 w-5" />
                             </span>

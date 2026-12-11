@@ -12,7 +12,7 @@
             <h1>{{ $quiz->title }}</h1>
             <p>{{ $questionCount }} {{ str('question')->plural($questionCount) }} - Answer every item before submitting.</p>
         </div>
-        <div class="lms-quiz-timer" data-quiz-timer role="timer" aria-live="polite">
+        <div class="lms-quiz-timer sticky top-[4.15rem] z-20 bg-white/95 backdrop-blur-xs shadow-xs lg:static lg:bg-transparent lg:shadow-none" data-quiz-timer role="timer" aria-live="polite">
             <span>Time remaining</span>
             <strong data-quiz-timer-value>{{ $remainingSeconds === null ? 'No limit' : '--:--' }}</strong>
         </div>
@@ -64,7 +64,7 @@
                             @enderror
                             <div class="lms-activity-upload is-compact">
                                 <span class="font-bold text-slate-700">Optional activity attachment ({{ \App\Support\TrainingModuleFiles::humanLabel() }}, max 20MB):</span>
-                                <input type="file" name="file_answers[{{ $question->id }}]" accept="{{ \App\Support\TrainingModuleFiles::acceptAttribute() }}" class="lms-activity-file-input mt-2 block w-full text-xs text-slate-700 file:mr-3 file:rounded-none file:border-0 file:bg-purple-100 file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-purple-800 hover:file:bg-purple-200">
+                                <input type="file" name="file_answers[{{ $question->id }}]" accept="{{ \App\Support\TrainingModuleFiles::acceptAttribute() }}" class="lms-activity-file-input mt-2 block w-full text-xs text-slate-700 file:mr-3 file:rounded-none file:border-0 file:bg-purple-100 file:px-3 file:py-2.5 file:text-xs file:font-bold file:text-purple-800 hover:file:bg-purple-200">
                             </div>
                             @error('file_answers.'.$question->id)
                                 <p class="text-xs font-semibold text-rose-700" role="alert">{{ $message }}</p>

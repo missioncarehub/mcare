@@ -68,7 +68,7 @@
                     <p class="text-xs font-black uppercase tracking-wide text-slate-500">Classroom</p>
                     <p class="mt-2 text-lg font-black text-slate-900">{{ $roomLabel }}</p>
                 </div>
-                <div class="rounded-xl bg-purple-50 p-5 ring-1 ring-purple-100">
+                <div class="rounded-xl bg-purple-50 p-5 ring-1 ring-purple-100 sm:col-span-2 xl:col-span-1">
                     <p class="text-xs font-black uppercase tracking-wide text-purple-700">Enrollment/payment deadline</p>
                     <p class="mt-2 text-lg font-black text-slate-900">{{ $deadline?->format('M d, Y g:i A') ?? 'Deadline TBA' }}</p>
                 </div>

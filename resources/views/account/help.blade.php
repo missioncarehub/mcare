@@ -16,7 +16,7 @@
         <p class="mt-2 max-w-3xl text-sm leading-6 text-slate-600">Quick guidance for the actions available in your current portal.</p>
     </header>
 
-    <div class="grid gap-5 md:grid-cols-3">
+    <div class="grid gap-4 sm:gap-5 md:grid-cols-2 xl:grid-cols-3">
         @foreach ($topics as [$topicTitle, $description])
             <section class="dashboard-panel space-y-3">
                 <span class="grid h-10 w-10 place-items-center rounded-xl bg-purple-50 text-purple-700"><x-dashboard-icon name="circle-check" class="h-5 w-5" /></span>
@@ -75,16 +75,16 @@
 </section>
 
 @if ($canContactAdmin)
-    <dialog id="contact-admin-dialog" data-dashboard-dialog data-auto-open="{{ $contactHasErrors ? 'true' : 'false' }}" class="m-auto max-h-[92vh] w-[min(96vw,36rem)] overflow-y-auto rounded-xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/45" aria-labelledby="contact-admin-title">
-        <div class="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-slate-200 bg-white px-6 py-4">
-            <div>
+    <dialog id="contact-admin-dialog" closedby="any" data-dashboard-dialog data-auto-open="{{ $contactHasErrors ? 'true' : 'false' }}" class="m-auto max-h-[92dvh] w-[min(96vw,36rem)] overflow-y-auto rounded-xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/45" aria-labelledby="contact-admin-title">
+        <div class="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-slate-200 bg-white px-4 py-3.5 sm:px-6 sm:py-4">
+            <div class="min-w-0">
                 <p class="dashboard-section-kicker">Help desk</p>
-                <h2 id="contact-admin-title" class="mt-1 text-xl font-bold text-slate-950">Contact admin</h2>
-                <p class="mt-1 text-sm text-slate-500">Administration will see your name and {{ $user->email }}.</p>
+                <h2 id="contact-admin-title" class="mt-1 text-lg sm:text-xl font-bold text-slate-950">Contact admin</h2>
+                <p class="mt-1 text-sm text-slate-500 break-words">Administration will see your name and {{ $user->email }}.</p>
             </div>
-            <button type="button" data-dashboard-dialog-close class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50" aria-label="Close contact admin"><x-dashboard-icon name="xmark" class="h-4 w-4" /></button>
+            <button type="button" data-dashboard-dialog-close class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50" aria-label="Close contact admin"><x-dashboard-icon name="xmark" class="h-4 w-4" /></button>
         </div>
-        <form method="POST" action="{{ route('account.contact.store') }}" class="grid gap-4 p-6" data-dashboard-dialog-form data-submit-label="Sending message...">
+        <form method="POST" action="{{ route('account.contact.store') }}" class="grid gap-4 p-4 sm:p-6" data-dashboard-dialog-form data-submit-label="Sending message...">
             @csrf
             @if ($contactHasErrors)
                 <div class="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800" role="alert">{{ $errors->contactAdmin->first() }}</div>

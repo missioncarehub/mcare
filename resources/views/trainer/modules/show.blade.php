@@ -130,14 +130,14 @@
             </div>
 
             <nav class="mt-5 flex flex-wrap gap-2 border-t border-stone-100 pt-4" aria-label="Module Hub sections">
-                <a href="{{ route('trainer.modules.show', ['module' => $module, 'tab' => 'materials']) }}#materials" class="rounded-xl px-4 py-2 text-xs font-bold transition {{ $activeTab === 'materials' ? 'bg-purple-700 text-white' : 'bg-stone-100 text-stone-700 hover:bg-stone-200' }}">
+                <a href="{{ route('trainer.modules.show', ['module' => $module, 'tab' => 'materials']) }}#materials" class="inline-flex min-h-11 items-center rounded-xl px-4 py-2 text-xs font-bold transition {{ $activeTab === 'materials' ? 'bg-purple-700 text-white' : 'bg-stone-100 text-stone-700 hover:bg-stone-200' }}">
                     Materials ({{ count($supplementaryList) + 1 }})
                 </a>
                 @if($module->requiresEvaluation())
-                <a href="{{ route('trainer.modules.show', ['module' => $module, 'tab' => 'assessments']) }}#assessments" class="rounded-xl px-4 py-2 text-xs font-bold transition {{ $activeTab === 'assessments' ? 'bg-purple-700 text-white' : 'bg-stone-100 text-stone-700 hover:bg-stone-200' }}">
+                <a href="{{ route('trainer.modules.show', ['module' => $module, 'tab' => 'assessments']) }}#assessments" class="inline-flex min-h-11 items-center rounded-xl px-4 py-2 text-xs font-bold transition {{ $activeTab === 'assessments' ? 'bg-purple-700 text-white' : 'bg-stone-100 text-stone-700 hover:bg-stone-200' }}">
                     Assessments ({{ $quizzes->count() }})
                 </a>
-                <a href="{{ route('trainer.modules.show', ['module' => $module, 'tab' => 'evaluations']) }}#evaluations" class="rounded-xl px-4 py-2 text-xs font-bold transition {{ $activeTab === 'evaluations' ? 'bg-purple-700 text-white' : 'bg-stone-100 text-stone-700 hover:bg-stone-200' }}">
+                <a href="{{ route('trainer.modules.show', ['module' => $module, 'tab' => 'evaluations']) }}#evaluations" class="inline-flex min-h-11 items-center rounded-xl px-4 py-2 text-xs font-bold transition {{ $activeTab === 'evaluations' ? 'bg-purple-700 text-white' : 'bg-stone-100 text-stone-700 hover:bg-stone-200' }}">
                     Grades ({{ $trainees->count() }})
                 </a>
                 @endif
@@ -148,15 +148,15 @@
     <!-- SECTION 1: LEARNING MATERIALS & PREVIEW -->
     @if($activeTab === 'materials')
     <section id="materials" class="space-y-4">
-        <div class="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm space-y-4">
-            <div class="flex items-center justify-between border-b border-stone-100 pb-3">
-                <div>
+        <div class="rounded-2xl border border-stone-200 bg-white p-4 sm:p-5 shadow-sm space-y-4">
+            <div class="flex flex-col gap-3 border-b border-stone-100 pb-3 sm:flex-row sm:items-center sm:justify-between">
+                <div class="min-w-0">
                     <h2 class="text-lg font-bold text-stone-950">Primary Lesson Material</h2>
-                    <p class="text-xs text-stone-500">{{ $module->original_file_name }} · {{ $module->fileTypeLabel() }} ({{ number_format(($module->file_size ?? 0) / 1048576, 2) }} MB)</p>
+                    <p class="break-words text-xs text-stone-500">{{ $module->original_file_name }} · {{ $module->fileTypeLabel() }} ({{ number_format(($module->file_size ?? 0) / 1048576, 2) }} MB)</p>
                 </div>
-                <div class="flex items-center gap-2">
-                    <a href="{{ $viewerUrl }}" target="_blank" rel="noopener" class="secondary-action text-xs">Open in New Tab</a>
-                    <a href="{{ $downloadUrl }}" class="primary-action text-xs">Download File</a>
+                <div class="flex flex-wrap items-center gap-2 shrink-0">
+                    <a href="{{ $viewerUrl }}" target="_blank" rel="noopener" class="secondary-action flex-1 sm:flex-none text-xs">Open in New Tab</a>
+                    <a href="{{ $downloadUrl }}" class="primary-action flex-1 sm:flex-none text-xs">Download File</a>
                 </div>
             </div>
 
@@ -168,19 +168,19 @@
                     <h3 class="text-sm font-bold text-stone-900 mb-2">Supplementary Worksheets & Handouts ({{ count($supplementaryList) }})</h3>
                     <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                         @foreach($supplementaryList as $idx => $supp)
-                            <div class="flex items-center justify-between rounded-xl border border-stone-200 bg-stone-50 p-3 text-xs">
-                                <div class="min-w-0 pr-2">
+                            <div class="flex flex-col gap-2.5 rounded-xl border border-stone-200 bg-stone-50 p-3 text-xs sm:flex-row sm:items-center sm:justify-between">
+                                <div class="min-w-0">
                                     <p class="font-bold text-stone-900 truncate">{{ $supp['original_name'] }}</p>
                                     <p class="text-[11px] text-stone-500">{{ $supp['human_size'] ?? '' }}</p>
                                 </div>
-                                <div class="flex shrink-0 items-center gap-1">
-                                    <a href="{{ route('trainer.modules.supplementary.download', [$module, $idx]) }}" class="secondary-action text-xs py-1 px-2.5">
+                                <div class="flex shrink-0 items-center gap-2">
+                                    <a href="{{ route('trainer.modules.supplementary.download', [$module, $idx]) }}" class="secondary-action min-h-10 flex-1 sm:flex-none text-xs py-1.5 px-3">
                                         Download
                                     </a>
-                                    <form method="POST" action="{{ route('trainer.modules.supplementary.destroy', [$module, $idx]) }}" onsubmit="return confirm('Remove this supplementary file?')">
+                                    <form method="POST" action="{{ route('trainer.modules.supplementary.destroy', [$module, $idx]) }}" data-confirm="Remove this supplementary file?">
                                         @csrf
                                         @method('DELETE')
-                                        <button class="rounded-lg border border-rose-200 bg-white px-2.5 py-1 text-xs font-bold text-rose-700 hover:bg-rose-50">Remove</button>
+                                        <button class="inline-flex min-h-10 items-center justify-center rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-50">Remove</button>
                                     </form>
                                 </div>
                             </div>
@@ -228,16 +228,16 @@
     <!-- SECTION 2: MODULE ASSESSMENTS -->
     @if($activeTab === 'assessments' && $module->requiresEvaluation())
     <section id="assessments" class="space-y-4">
-        <div class="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm space-y-4">
-            <div class="flex items-center justify-between border-b border-stone-100 pb-3">
-                <div>
+        <div class="rounded-2xl border border-stone-200 bg-white p-4 sm:p-5 shadow-sm space-y-4">
+            <div class="flex flex-col gap-3 border-b border-stone-100 pb-3 sm:flex-row sm:items-center sm:justify-between">
+                <div class="min-w-0">
                     <h2 class="text-lg font-bold text-stone-950">Module Assessments</h2>
                     <p class="text-xs text-stone-500">Quizzes attached directly to this module for knowledge evaluation.</p>
                 </div>
-                <button type="button" class="primary-action text-xs" data-dashboard-dialog-open="module-quiz-dialog">Create quiz</button>
+                <button type="button" class="primary-action w-full sm:w-auto shrink-0 text-xs" data-dashboard-dialog-open="module-quiz-dialog">Create quiz</button>
             </div>
 
-            <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-5" aria-label="Module quiz score summary">
+            <div class="grid grid-cols-2 gap-3 xl:grid-cols-5" aria-label="Module quiz score summary">
                 <div class="rounded-xl bg-purple-50 p-3 text-purple-950">
                     <span class="block text-[10px] font-semibold uppercase tracking-wide text-purple-700">Quizzes</span>
                     <strong class="mt-1 block text-xl">{{ $quizScoreSummary['quiz_count'] }}</strong>
@@ -274,11 +274,11 @@
                             @if($quiz->instructions)<p class="mt-1 text-xs text-stone-500 italic">{{ str($quiz->instructions)->limit(120) }}</p>@endif
                             <p class="mt-1 text-[11px] font-semibold {{ $quiz->trainingSubmodule ? 'text-purple-700' : 'text-amber-700' }}">{{ $quiz->trainingSubmodule?->title ?? 'Legacy module-wide assessment' }}</p>
                         </div>
-                        <div class="flex items-center gap-2">
-                            <a href="{{ route('trainer.quizzes.edit', $quiz) }}" class="secondary-action text-xs py-1.5 px-3">
+                        <div class="flex flex-wrap items-center gap-2 shrink-0">
+                            <a href="{{ route('trainer.quizzes.edit', $quiz) }}" class="secondary-action min-h-11 flex-1 sm:flex-none text-xs py-2 px-3">
                                 Edit Questions
                             </a>
-                            <a href="{{ route('trainer.quizzes.results', $quiz) }}" class="primary-action text-xs py-1.5 px-3">
+                            <a href="{{ route('trainer.quizzes.results', $quiz) }}" class="primary-action min-h-11 flex-1 sm:flex-none text-xs py-2 px-3">
                                 View Submissions
                             </a>
                         </div>

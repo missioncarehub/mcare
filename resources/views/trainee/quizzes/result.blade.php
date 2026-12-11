@@ -88,7 +88,7 @@
                 $manualScoredPartial = $question->requiresManualGrading() && $awardedPoints !== null && $awardedPoints > 0 && $awardedPoints < $maxPoints;
             @endphp
             <article class="lms-review-card {{ $question->requiresManualGrading() ? ($awardedPoints !== null ? ($awardedPoints > 0 ? 'is-correct' : 'is-incorrect') : '') : ($answerReviewAvailable ? ($isCorrect ? 'is-correct' : 'is-incorrect') : '') }}">
-                <header>
+                <header class="flex flex-wrap items-center justify-between gap-2">
                     <span>Question {{ $questionIndex + 1 }}</span>
                     @if($question->requiresManualGrading())
                         @if($isPendingReview || $awardedPoints === null)
@@ -115,7 +115,7 @@
                             @if($fileAnswer !== null)
                                 <div class="mt-2 flex flex-wrap items-center gap-2">
                                     <span class="font-medium text-slate-800">{{ $fileAnswer['original_name'] ?? 'Submitted Document' }}</span>
-                                    <a href="{{ route('trainee.quiz-attempts.download', ['attempt' => $attempt, 'question' => $question->id]) }}" class="inline-flex items-center gap-1 rounded-md bg-purple-100 px-2.5 py-1 text-xs font-bold text-purple-800 hover:bg-purple-200">
+                                    <a href="{{ route('trainee.quiz-attempts.download', ['attempt' => $attempt, 'question' => $question->id]) }}" class="inline-flex min-h-10 items-center gap-1.5 rounded-md bg-purple-100 px-3 py-1.5 text-xs font-bold text-purple-800 hover:bg-purple-200">
                                         Download File
                                     </a>
                                 </div>

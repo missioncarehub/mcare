@@ -162,13 +162,13 @@
     <div class="landing-grid-bg pointer-events-none fixed inset-0 z-0"></div>
 
     <!-- Path: resources/views/landing/home.blade.php | Label: Clean single-row header -->
-    <header id="site-header" class="site-header fixed inset-x-0 top-0 z-50 bg-white" data-header-scroll-border>
+    <header id="site-header" class="site-header sticky top-0 z-50 bg-white" data-header-scroll-border>
         <div class="landing-masthead">
             <p class="landing-masthead-kicker">TESDA-Accredited Training and Assessment Center</p>
             <p class="landing-masthead-aside">Caregiving NC II · Official public information</p>
         </div>
-        <nav class="mx-auto flex min-h-[5rem] max-w-7xl items-center justify-between gap-4 px-4 py-2.5 sm:min-h-[5.5rem] sm:px-6 lg:px-8" aria-label="Main navigation">
-            <a href="{{ route('landing') }}" class="flex min-w-0 items-center gap-3">
+        <nav class="mx-auto flex min-h-[4rem] max-w-7xl items-center justify-between gap-2 sm:gap-4 px-3.5 sm:px-6 py-2 sm:min-h-[5.5rem] sm:py-2.5 lg:px-8" aria-label="Main navigation">
+            <a href="{{ route('landing') }}" class="flex min-w-0 items-center gap-2 sm:gap-3">
                 <img src="{{ asset('assets/images/logoicon.png') }}" alt="MCARE Hub" class="landing-brand-mark">
                 <span class="mcare-brand">
                     <span class="mcare-mark">MCARE</span>
@@ -216,13 +216,13 @@
                 @else
                     <a href="{{ route('login') }}" class="hidden rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:border-purple-200 hover:text-purple-700 lg:inline-flex">Sign in</a>
                     <a href="{{ route('alumni.claim.create') }}" class="hidden rounded-lg border border-purple-200 bg-purple-50 px-4 py-2.5 text-sm font-semibold text-purple-700 hover:bg-purple-100 xl:inline-flex">Alumni claim</a>
-                    <a href="{{ route('applications.status') }}" class="inline-flex items-center gap-1.5 rounded-lg border border-purple-200 bg-purple-50/80 px-3.5 py-2 text-sm font-bold text-purple-700 hover:bg-purple-100 hover:border-purple-300 transition">Check status</a>
+                    <a href="{{ route('applications.status') }}" class="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-purple-200 bg-purple-50/80 px-2.5 py-1.5 text-xs sm:px-3.5 sm:py-2 sm:text-sm font-bold text-purple-700 hover:bg-purple-100 hover:border-purple-300 transition whitespace-nowrap">Check status</a>
                     <a href="{{ route('applications.create') }}" class="hidden rounded-lg bg-purple-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-purple-800 lg:inline-flex">Apply now</a>
                 @endauth
 
-                <button id="mobile-menu-open" type="button" aria-controls="mobile-sidebar" aria-expanded="false" class="flex h-16 w-16 items-center justify-center border-0 bg-transparent p-0 lg:hidden">
+                <button id="mobile-menu-open" type="button" aria-controls="mobile-sidebar" aria-expanded="false" class="flex h-11 w-11 items-center justify-center rounded-lg border-0 bg-transparent p-0 lg:hidden">
                     <span class="sr-only">Open navigation menu</span>
-                    <img src="{{ asset('assets/images/menu/burger-menu.png') }}" alt="" class="h-14 w-14 object-contain" width="56" height="56">
+                    <img src="{{ asset('assets/images/menu/burger-menu.png') }}" alt="" class="h-9 w-9 object-contain" width="36" height="36">
                 </button>
             </div>
         </nav>
@@ -231,7 +231,7 @@
     <!-- Path: resources/views/landing/home.blade.php | Label: Mobile sidebar navigation -->
     <div id="mobile-sidebar" class="mobile-sidebar-shell fixed inset-0 z-[60] lg:hidden" aria-hidden="true">
         <button id="mobile-menu-overlay" type="button" class="absolute inset-0 bg-slate-950/35" aria-label="Close navigation menu"></button>
-        <aside class="mobile-sidebar-panel absolute right-0 top-0 flex h-full w-[min(86vw,340px)] flex-col border-l border-purple-100 bg-white shadow-2xl shadow-purple-950/20">
+        <aside class="mobile-sidebar-panel absolute right-0 top-0 flex h-dvh w-[min(86vw,340px)] flex-col border-l border-purple-100 bg-white shadow-2xl shadow-purple-950/20">
             <div class="flex items-center justify-between border-b border-slate-100 px-4 py-4">
                 <a href="{{ route('landing') }}" class="flex items-center gap-3">
                     <img src="{{ asset('assets/images/logoicon.png') }}" alt="MCARE Hub" class="landing-brand-mark">
@@ -276,13 +276,12 @@
                 <a href="#discover" class="mobile-sidebar-link block rounded-xl px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-purple-50 hover:text-purple-700">Discover</a>
                 <a href="#contact" class="mobile-sidebar-link block rounded-xl px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-purple-50 hover:text-purple-700">Contact</a>
                 <a href="{{ route('payments.show') }}" class="mobile-sidebar-link block rounded-xl px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-purple-50 hover:text-purple-700">Payments</a>
-                <a href="{{ route('applications.status') }}" class="mobile-sidebar-link block rounded-xl px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-purple-50 hover:text-purple-700">Check status</a>
                 @guest
                     <a href="{{ route('alumni.claim.create') }}" class="mobile-sidebar-link block rounded-xl px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-purple-50 hover:text-purple-700">Alumni claim</a>
                 @endguest
             </nav>
 
-            <div class="border-t border-slate-100 p-4">
+            <div class="border-t border-slate-100 p-4 pb-[max(1rem,env(safe-area-inset-bottom,0px))]">
                 @auth
                     <a href="{{ $accountCtaUrl }}" class="inline-flex w-full items-center justify-center rounded-full bg-purple-600 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-purple-100 hover:bg-purple-700">{{ $accountCtaLabel }}</a>
                     <form method="POST" action="{{ route('logout') }}" class="mt-2">
@@ -293,7 +292,6 @@
                     </form>
                 @else
                     <a href="{{ route('login') }}" class="mobile-sidebar-link mb-2.5 inline-flex w-full items-center justify-center rounded-full border border-slate-200 bg-white px-5 py-3 text-sm font-bold text-slate-700 hover:border-purple-200 hover:text-purple-700">Sign in</a>
-                    <a href="{{ route('applications.status') }}" class="mobile-sidebar-link mb-2.5 inline-flex w-full items-center justify-center rounded-full border border-slate-200 bg-white px-5 py-3 text-sm font-bold text-slate-700 hover:border-purple-200 hover:text-purple-700">Check status</a>
                     <a href="{{ route('applications.create') }}" class="mobile-sidebar-link inline-flex w-full items-center justify-center rounded-full bg-purple-600 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-purple-100 hover:bg-purple-700">Apply now</a>
                 @endauth
             </div>
@@ -415,7 +413,7 @@
 
                 <div class="phone-hero-card relative mx-auto w-full sm:max-w-[560px] lg:mx-0">
                     <div class="phone-hero-frame relative rounded-[2rem] border border-purple-100 bg-white p-4">
-                        <div class="phone-hero-media relative aspect-[4/5] overflow-hidden rounded-[1.5rem] bg-slate-100" data-hero-carousel>
+                        <div class="phone-hero-media relative aspect-[4/3] sm:aspect-[4/5] overflow-hidden rounded-[1.5rem] bg-slate-100" data-hero-carousel>
                             <div class="hero-slide is-active absolute inset-0" data-hero-slide>
                                 <picture>
                                     <source srcset="{{ asset('assets/landing/caregiving-training-hero.webp') }}" type="image/webp">
@@ -429,9 +427,9 @@
 
                             <div class="hero-slide absolute inset-0 bg-gradient-to-br from-purple-50 via-white to-slate-100 p-5 sm:p-7" data-hero-slide>
                                 <div class="flex h-full flex-col justify-between">
-                                    <div>
+                                    <div class="pr-16 sm:pr-20">
                                         <p class="text-xs font-bold uppercase tracking-wide text-purple-600">Applicant tracking</p>
-                                        <h2 class="mt-3 max-w-sm text-xl font-bold leading-tight text-slate-900 sm:text-3xl">Submit your profile, documents, and signature in one flow.</h2>
+                                        <h2 class="mt-2 sm:mt-3 max-w-sm text-lg font-bold leading-tight text-slate-900 sm:text-3xl">Submit your profile, documents, and signature in one flow.</h2>
                                     </div>
                                     <div class="space-y-3">
                                         <div class="rounded-xl border border-purple-100 bg-white p-3 shadow-sm sm:rounded-2xl sm:p-4">
@@ -458,9 +456,9 @@
 
                             <div class="hero-slide absolute inset-0 bg-gradient-to-br from-slate-900 via-purple-950 to-slate-800 p-5 text-white sm:p-7" data-hero-slide>
                                 <div class="flex h-full flex-col justify-between">
-                                    <div>
+                                    <div class="pr-16 sm:pr-20">
                                         <p class="text-xs font-bold uppercase tracking-wide text-purple-200">Admin review</p>
-                                        <h2 class="mt-3 max-w-sm text-xl font-bold leading-tight sm:text-3xl">Move applicants from submitted to pre-enlistment.</h2>
+                                        <h2 class="mt-2 sm:mt-3 max-w-sm text-lg font-bold leading-tight text-white sm:text-3xl">Move applicants from submitted to pre-enlistment.</h2>
                                     </div>
                                     <div class="grid grid-cols-1 gap-3">
                                         <div class="rounded-xl border border-white/10 bg-white/10 p-3 sm:rounded-2xl sm:p-4">
@@ -706,7 +704,7 @@
                             </div>
                         </article>
                     @empty
-                        <article class="discover-fade phone-soft-card rounded-xl border border-slate-100 bg-white p-5 shadow-sm sm:col-span-3 sm:p-8">
+                        <article class="discover-fade phone-soft-card rounded-xl border border-slate-100 bg-white p-5 shadow-sm lg:col-span-3 sm:p-8">
                             <h3 class="text-base font-bold text-slate-900 sm:text-lg">No public updates yet</h3>
                             <p class="mt-2 text-sm leading-6 text-slate-500">Mission Care has not published a Facebook update on this page. Follow the official channels above for the latest notices.</p>
                         </article>
@@ -737,7 +735,7 @@
     <!-- Path: resources/views/landing/home.blade.php | Label: Footer radial gradient area -->
     <footer class="relative z-10 overflow-hidden border-t border-purple-100">
         <div class="footer-radial-bg absolute inset-0 z-0"></div>
-        <div class="relative z-10 mx-auto flex max-w-7xl flex-col gap-5 px-4 py-10 text-center text-sm text-slate-700 sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-12 sm:text-left lg:px-8">
+        <div class="relative z-10 mx-auto flex max-w-7xl flex-col gap-5 px-4 pt-10 pb-24 text-center text-sm text-slate-700 sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-12 sm:text-left lg:px-8">
             <div>
                 <p class="font-bold text-slate-900">&copy; {{ date('Y') }} Mission Care Training and Assessment Center.</p>
                 <p class="mt-1 text-slate-600">TESDA-accredited Caregiving NC II training and assessment.</p>

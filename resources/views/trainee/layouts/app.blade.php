@@ -59,19 +59,41 @@
             ['label' => 'Payments', 'short' => 'Payments', 'icon' => 'fa-credit-card', 'href' => route('trainee.payments'), 'active' => request()->routeIs('trainee.payments')],
             ['label' => 'Documents', 'short' => 'Docs', 'icon' => 'fa-folder-open', 'href' => route('trainee.documents'), 'active' => request()->routeIs('trainee.documents')],
         ];
+        $traineeUnreadNotifications = $authUser?->unreadNotifications()->count() ?? 0;
         $traineeAllNav = collect(array_merge($traineePrimaryNav, $traineeSecondaryNav))->keyBy('label');
         $traineeMobileLabels = $isGraduate
-            ? ['Home', 'Career Hub', 'Payments']
-            : ($isApprovedTrainee ? ['Home', 'Stream', 'Classwork', 'Payments'] : ['Home', 'Payments', 'Documents']);
+            ? ['Home', 'Career Hub', 'Applications', 'Payments']
+            : ($isApprovedTrainee ? ['Home', 'Stream', 'Classwork', 'Payments'] : ['Home', 'Calendar', 'Payments', 'Documents']);
         $traineeMobilePrimary = collect($traineeMobileLabels)
             ->map(fn (string $label) => $traineeAllNav->get($label))
             ->filter()
             ->values()
             ->all();
-        $traineeMobileMore = $traineeAllNav
-            ->reject(fn (array $item, string $label) => in_array($label, $traineeMobileLabels, true))
-            ->values()
-            ->all();
+        $traineeMobileMoreGroups = [
+            [
+                'label' => $isGraduate ? 'Career & Records' : 'Classroom',
+                'items' => collect($traineePrimaryNav)
+                    ->reject(fn (array $item) => in_array($item['label'], $traineeMobileLabels, true))
+                    ->values()
+                    ->all(),
+            ],
+            [
+                'label' => 'My account',
+                'items' => array_values(array_filter(array_merge(
+                    collect($traineeSecondaryNav)
+                        ->reject(fn (array $item) => in_array($item['label'], $traineeMobileLabels, true))
+                        ->values()
+                        ->all(),
+                    [
+                        \Illuminate\Support\Facades\Route::has('notifications.index')
+                            ? ['label' => 'Notifications', 'icon' => 'message-circle', 'href' => route('notifications.index'), 'active' => request()->routeIs('notifications.*'), 'badge' => $traineeUnreadNotifications]
+                            : null,
+                        ['label' => 'Settings', 'icon' => 'gear', 'href' => route('account.settings'), 'active' => request()->routeIs('account.settings')],
+                        ['label' => 'Help', 'icon' => 'circle-question', 'href' => route('account.help'), 'active' => request()->routeIs('account.help')],
+                    ],
+                ))),
+            ],
+        ];
     @endphp
 
     <aside id="trainee-dashboard-sidebar" class="dashboard-sidebar" data-dashboard-sidebar>
@@ -154,18 +176,11 @@
                         <span class="hidden max-w-36 truncate sm:block">{{ $traineeName }}</span>
                         <x-dashboard-icon name="chevron-down" class="dashboard-chevron text-xs text-slate-400 transition" />
                     </summary>
-                    <div class="absolute right-0 mt-2 w-56 rounded-xl border border-slate-200 bg-white p-2 shadow-lg">
+                    <div class="absolute right-0 z-50 mt-2 w-56 rounded-xl border border-slate-200 bg-white p-2 shadow-lg">
                         <x-dashboard-account-actions :logout-route="route('logout')" :role-label="$isGraduate ? 'Graduate' : 'Trainee'" />
                     </div>
                 </details>
             </div>
-            <x-dashboard-mobile-navigation
-                :primary-items="$traineeMobilePrimary"
-                :more-items="$traineeMobileMore"
-                label="Mobile trainee navigation"
-                menu-title="{{ $isGraduate ? 'Graduate destinations' : 'Trainee destinations' }}"
-                role="trainee"
-            />
         </header>
 
         <main class="dashboard-main" data-trainee-page>
@@ -176,6 +191,14 @@
             <p>{{ $isGraduate ? 'Official institutional records and graduate placement hub.' : 'Official institutional records. Use of this system is restricted to enrolled MCARE trainees.' }}</p>
         </footer>
     </div>
+
+    <x-dashboard-mobile-navigation
+        :primary-items="$traineeMobilePrimary"
+        :more-groups="$traineeMobileMoreGroups"
+        label="{{ $isGraduate ? 'Mobile graduate navigation' : 'Mobile trainee navigation' }}"
+        menu-title="{{ $isGraduate ? 'Graduate destinations' : 'Trainee destinations' }}"
+        :role="$isGraduate ? 'graduate' : 'trainee'"
+    />
 
     <dialog class="lms-confirm-dialog" data-lms-confirm-dialog aria-labelledby="lms-confirm-title">
         <form method="dialog" class="lms-confirm-card">

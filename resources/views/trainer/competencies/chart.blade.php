@@ -17,13 +17,15 @@
     .record-chart th, .record-chart td { border: 1px solid #94a3b8; padding: .35rem; text-align: center; vertical-align: middle; }
     .record-chart th { background: #f1f5f9; font-size: .68rem; font-weight: 800; }
     .record-chart td { font-size: .72rem; }
-    .record-chart .trainee-name { min-width: 12rem; text-align: left; font-weight: 700; }
+    .record-chart .trainee-name { min-width: 10.5rem; text-align: left; font-weight: 700; position: sticky; left: 0; background: #fff; z-index: 2; }
+    .record-chart thead .trainee-name { background: #f1f5f9; z-index: 3; }
     .record-chart .unit-heading { min-width: 5rem; max-width: 8rem; }
     .record-chart .outcome-heading { min-width: 8.5rem; max-width: 12rem; text-align: left; }
     @media print {
         @page { size: A3 landscape; margin: 8mm; }
         body { background: #fff !important; }
-        .dashboard-navigation-progress, .dashboard-sidebar, .dashboard-topbar, .chart-actions { display: none !important; }
+        .dashboard-navigation-progress, .dashboard-sidebar, .dashboard-topbar, .dashboard-mobile-bar, .admin-masthead, .admin-colophon, .chart-actions { display: none !important; }
+        .record-chart .trainee-name { position: static; }
         .dashboard-layout, .dashboard-main { margin: 0 !important; padding: 0 !important; width: 100% !important; }
         .record-chart { max-width: none !important; }
         .record-chart-section { break-after: page; }

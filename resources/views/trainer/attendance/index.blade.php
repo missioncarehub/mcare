@@ -9,13 +9,13 @@
             <p class="mt-1 text-sm text-slate-600">Track and record daily class attendance and monitor TESDA compliance rates.</p>
         </div>
         @if($selectedBatch)
-            <div class="flex items-center gap-2">
-                <a href="{{ route('trainer.attendance.export', $selectedBatch) }}" class="inline-flex items-center gap-2 rounded-xl bg-purple-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-purple-800">
-                    <i class="fa-solid fa-file-excel"></i>
+            <div class="flex flex-wrap items-center gap-2">
+                <a href="{{ route('trainer.attendance.export', $selectedBatch) }}" class="inline-flex min-h-11 flex-1 sm:flex-none items-center justify-center gap-2 rounded-xl bg-purple-700 px-4 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-sm transition hover:bg-purple-800">
+                    <x-dashboard-icon name="file-excel" class="h-4 w-4 shrink-0" />
                     <span>Export TESDA Workbook (.xlsx)</span>
                 </a>
-                <a href="{{ route('trainer.attendance.export', ['batch' => $selectedBatch, 'format' => 'csv']) }}" class="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50" title="Download raw CSV">
-                    <i class="fa-solid fa-file-csv text-slate-500"></i>
+                <a href="{{ route('trainer.attendance.export', ['batch' => $selectedBatch, 'format' => 'csv']) }}" class="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50" title="Download raw CSV">
+                    <x-dashboard-icon name="download" class="h-4 w-4 shrink-0 text-slate-500" />
                     <span>CSV</span>
                 </a>
             </div>
@@ -23,11 +23,11 @@
     </div>
 
     <!-- Controls Bar -->
-    <div class="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
-        <form method="GET" action="{{ route('trainer.attendance.index') }}" class="grid grid-cols-1 gap-4 sm:grid-cols-3 lg:grid-cols-4 items-end">
+    <div class="rounded-2xl border border-slate-200/80 bg-white p-4 sm:p-5 shadow-sm">
+        <form method="GET" action="{{ route('trainer.attendance.index') }}" class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 items-end">
             <div>
                 <label for="batch_select" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Select Batch</label>
-                <select id="batch_select" name="batch_id" onchange="this.form.submit()" class="w-full rounded-xl border border-slate-300 bg-slate-50/50 px-3.5 py-2.5 text-sm font-medium text-slate-800 focus:border-purple-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-purple-600/20">
+                <select id="batch_select" name="batch_id" onchange="this.form.submit()" class="form-field py-2.5">
                     @foreach($batches as $b)
                         <option value="{{ $b->id }}" @selected($selectedBatch && $selectedBatch->id === $b->id)>
                             {{ $b->name }} {{ $b->is_active ? '(Active)' : '(Inactive)' }}
@@ -38,16 +38,16 @@
 
             <div>
                 <label for="date_select" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Attendance Date</label>
-                <input type="date" id="date_select" name="date" value="{{ $selectedDate->toDateString() }}" onchange="this.form.submit()" class="w-full rounded-xl border border-slate-300 bg-slate-50/50 px-3.5 py-2.5 text-sm font-medium text-slate-800 focus:border-purple-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-purple-600/20">
+                <input type="date" id="date_select" name="date" value="{{ $selectedDate->toDateString() }}" onchange="this.form.submit()" class="form-field py-2.5">
             </div>
 
             <input type="hidden" name="tab" value="{{ $activeTab }}">
 
-            <div class="sm:col-span-1 lg:col-span-2 flex items-center gap-2">
-                <a href="{{ route('trainer.attendance.index', ['batch_id' => $selectedBatch?->id, 'date' => $selectedDate->toDateString(), 'tab' => 'sheet']) }}" class="flex-1 text-center rounded-xl px-4 py-2.5 text-sm font-semibold transition {{ $activeTab === 'sheet' ? 'bg-purple-700 text-white shadow-sm' : 'bg-slate-100 text-slate-700 hover:bg-slate-200' }}">
+            <div class="sm:col-span-2 flex items-center gap-2">
+                <a href="{{ route('trainer.attendance.index', ['batch_id' => $selectedBatch?->id, 'date' => $selectedDate->toDateString(), 'tab' => 'sheet']) }}" class="inline-flex min-h-11 flex-1 items-center justify-center text-center rounded-xl px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-semibold transition {{ $activeTab === 'sheet' ? 'bg-purple-700 text-white shadow-sm' : 'bg-slate-100 text-slate-700 hover:bg-slate-200' }}">
                     Daily Sheet
                 </a>
-                <a href="{{ route('trainer.attendance.index', ['batch_id' => $selectedBatch?->id, 'date' => $selectedDate->toDateString(), 'tab' => 'summary']) }}" class="flex-1 text-center rounded-xl px-4 py-2.5 text-sm font-semibold transition {{ $activeTab === 'summary' ? 'bg-purple-700 text-white shadow-sm' : 'bg-slate-100 text-slate-700 hover:bg-slate-200' }}">
+                <a href="{{ route('trainer.attendance.index', ['batch_id' => $selectedBatch?->id, 'date' => $selectedDate->toDateString(), 'tab' => 'summary']) }}" class="inline-flex min-h-11 flex-1 items-center justify-center text-center rounded-xl px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-semibold transition {{ $activeTab === 'summary' ? 'bg-purple-700 text-white shadow-sm' : 'bg-slate-100 text-slate-700 hover:bg-slate-200' }}">
                     Summary & Compliance
                 </a>
             </div>
@@ -69,13 +69,13 @@
                     <p class="text-xs text-slate-500 mt-0.5">Trainees enrolled on this date: {{ $trainees->count() }}</p>
                 </div>
                 @unless($isFutureDate)
-                    <div class="flex items-center gap-3">
-                        <button type="button" onclick="markAllPresent()" class="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 shadow-sm hover:bg-slate-50">
-                            <i class="fa-solid fa-check-double text-emerald-600"></i>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" onclick="markAllPresent()" class="inline-flex min-h-11 flex-1 sm:flex-none items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 shadow-sm hover:bg-slate-50">
+                            <x-dashboard-icon name="circle-check" class="h-4 w-4 shrink-0 text-emerald-600" />
                             <span>Mark All as Present</span>
                         </button>
-                        <button type="submit" form="attendance_form" class="inline-flex items-center gap-2 rounded-xl bg-purple-700 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-purple-800">
-                            <i class="fa-solid fa-floppy-disk"></i>
+                        <button type="submit" form="attendance_form" class="inline-flex min-h-11 flex-1 sm:flex-none items-center justify-center gap-2 rounded-xl bg-purple-700 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-purple-800">
+                            <x-dashboard-icon name="save" class="h-4 w-4 shrink-0" />
                             <span>Save Attendance</span>
                         </button>
                     </div>
@@ -126,75 +126,87 @@
                     <input type="hidden" name="batch_id" value="{{ $selectedBatch->id }}">
                     <input type="hidden" name="date" value="{{ $selectedDate->toDateString() }}">
 
-                    <div class="overflow-x-auto">
-                        <table class="w-full text-left text-sm text-slate-600">
-                            <thead class="bg-slate-100/75 text-xs uppercase tracking-wider text-slate-600 border-b border-slate-200">
-                                <tr>
-                                    <th scope="col" class="py-3.5 px-4 font-bold">#</th>
-                                    <th scope="col" class="py-3.5 px-4 font-bold">Trainee Name</th>
-                                    <th scope="col" class="py-3.5 px-4 font-bold">Schedule</th>
-                                    <th scope="col" class="py-3.5 px-4 font-bold text-center">Attendance Status</th>
-                                    <th scope="col" class="py-3.5 px-4 font-bold">Recorded Check-In</th>
-                                    <th scope="col" class="py-3.5 px-4 font-bold">Notes / Remarks</th>
-                                </tr>
-                            </thead>
-                            <tbody class="divide-y divide-slate-100">
-                                @foreach($trainees as $index => $trainee)
-                                    @php
-                                        $att = $existingAttendances->get($trainee->id);
-                                        $currentStatus = $att?->status;
-                                    @endphp
-                                    <tr class="hover:bg-slate-50/60 transition">
-                                        <td class="py-3.5 px-4 font-medium text-slate-400">{{ $index + 1 }}</td>
-                                        <td class="py-3.5 px-4">
-                                            <div class="font-bold text-slate-900">{{ $trainee->full_name }}</div>
-                                            <div class="text-xs text-slate-500">{{ $trainee->email ?? $trainee->user?->email }}</div>
-                                        </td>
-                                        <td class="py-3.5 px-4">
-                                            <span class="inline-flex items-center rounded-md bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-700 uppercase">
-                                                {{ $trainee->schedule_preference ?: 'AM' }}
-                                            </span>
-                                        </td>
-                                        <td class="py-3.5 px-4">
-                                            <div class="flex items-center justify-center gap-2 sm:gap-4">
-                                                <label class="flex items-center gap-1.5 cursor-pointer text-xs font-semibold text-emerald-700">
-                                                    <input type="radio" name="records[{{ $trainee->id }}][status]" value="present" class="status-radio text-emerald-600 focus:ring-emerald-500" @checked($currentStatus === 'present')>
-                                                    <span>Present</span>
-                                                </label>
-                                                <label class="flex items-center gap-1.5 cursor-pointer text-xs font-semibold text-amber-700">
-                                                    <input type="radio" name="records[{{ $trainee->id }}][status]" value="late" class="status-radio text-amber-600 focus:ring-amber-500" @checked($currentStatus === 'late')>
-                                                    <span>Late</span>
-                                                </label>
-                                                <label class="flex items-center gap-1.5 cursor-pointer text-xs font-semibold text-rose-700">
-                                                    <input type="radio" name="records[{{ $trainee->id }}][status]" value="absent" class="status-radio text-rose-600 focus:ring-rose-500" @checked($currentStatus === 'absent')>
-                                                    <span>Absent</span>
-                                                </label>
-                                                <label class="flex items-center gap-1.5 cursor-pointer text-xs font-semibold text-blue-700">
-                                                    <input type="radio" name="records[{{ $trainee->id }}][status]" value="excused" class="status-radio text-blue-600 focus:ring-blue-500" @checked($currentStatus === 'excused')>
-                                                    <span>Excused</span>
-                                                </label>
-                                            </div>
-                                        </td>
-                                        <td class="py-3.5 px-4 text-xs text-slate-500">
-                                            @if($att?->timed_in_at)
-                                                <span class="font-semibold text-slate-700">{{ $att->timed_in_at->format('g:i A') }}</span>
-                                                <span class="text-[10px] text-slate-400 block">({{ $att->check_in_type === 'activity_time_in' ? 'Activity Time-In' : 'Class Sheet' }})</span>
-                                            @else
-                                                <span class="text-slate-400">&mdash;</span>
-                                            @endif
-                                        </td>
-                                        <td class="py-3.5 px-4">
-                                            <input type="text" name="records[{{ $trainee->id }}][notes]" value="{{ $att?->notes }}" placeholder="Optional remarks..." class="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:border-purple-600 focus:outline-none focus:ring-1 focus:ring-purple-600">
-                                        </td>
-                                    </tr>
-                                @endforeach
-                            </tbody>
-                        </table>
+                    <!-- Single-Source Responsive Roll Call (Stacked Touch Cards <lg, Multi-Column Sheet lg+) -->
+                    <div class="hidden lg:grid lg:grid-cols-[2.25rem_minmax(11rem,1.4fr)_4.5rem_minmax(18rem,1.8fr)_7.5rem_minmax(9rem,1fr)] lg:items-center lg:gap-4 border-b border-slate-200 bg-slate-100/75 px-4 py-3 text-xs font-bold uppercase tracking-wider text-slate-600">
+                        <span>#</span>
+                        <span>Trainee Name</span>
+                        <span>Class</span>
+                        <span class="text-center">Attendance Status</span>
+                        <span>Check-In</span>
+                        <span>Notes / Remarks</span>
+                    </div>
+
+                    <div class="divide-y divide-slate-200">
+                        @foreach($trainees as $index => $trainee)
+                            @php
+                                $att = $existingAttendances->get($trainee->id);
+                                $currentStatus = $att?->status;
+                            @endphp
+                            <div class="grid grid-cols-1 gap-3 p-4 transition hover:bg-slate-50/60 lg:grid-cols-[2.25rem_minmax(11rem,1.4fr)_4.5rem_minmax(18rem,1.8fr)_7.5rem_minmax(9rem,1fr)] lg:items-center lg:gap-4 lg:px-4 lg:py-3.5">
+                                <span class="hidden text-sm font-medium text-slate-400 lg:block">{{ $index + 1 }}</span>
+
+                                <div class="flex items-start justify-between gap-3 lg:block">
+                                    <div class="min-w-0">
+                                        <div class="font-bold text-slate-900">
+                                            <span class="mr-1 text-xs font-semibold text-slate-400 lg:hidden">#{{ $index + 1 }}</span>
+                                            {{ $trainee->full_name }}
+                                        </div>
+                                        <div class="truncate text-xs text-slate-500">{{ $trainee->email ?? $trainee->user?->email }}</div>
+                                    </div>
+                                    <div class="flex shrink-0 flex-col items-end gap-1 lg:hidden">
+                                        <span class="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 text-xs font-semibold uppercase text-slate-700">
+                                            {{ $trainee->schedule_preference ?: 'AM' }}
+                                        </span>
+                                        @if($att?->timed_in_at)
+                                            <span class="text-[11px] font-semibold text-slate-600">{{ $att->timed_in_at->format('g:i A') }}</span>
+                                        @endif
+                                    </div>
+                                </div>
+
+                                <div class="hidden lg:block">
+                                    <span class="inline-flex items-center rounded-md bg-slate-100 px-2 py-1 text-xs font-semibold uppercase text-slate-700">
+                                        {{ $trainee->schedule_preference ?: 'AM' }}
+                                    </span>
+                                </div>
+
+                                <div class="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:flex lg:items-center lg:justify-center lg:gap-2.5">
+                                    <label class="flex min-h-11 lg:min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-emerald-700 transition has-[:checked]:border-emerald-500 has-[:checked]:bg-emerald-50 lg:border-0 lg:bg-transparent lg:px-1.5 lg:py-1">
+                                        <input type="radio" name="records[{{ $trainee->id }}][status]" value="present" class="status-radio text-emerald-600 focus:ring-emerald-500" @checked($currentStatus === 'present')>
+                                        <span>Present</span>
+                                    </label>
+                                    <label class="flex min-h-11 lg:min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-amber-700 transition has-[:checked]:border-amber-500 has-[:checked]:bg-amber-50 lg:border-0 lg:bg-transparent lg:px-1.5 lg:py-1">
+                                        <input type="radio" name="records[{{ $trainee->id }}][status]" value="late" class="status-radio text-amber-600 focus:ring-amber-500" @checked($currentStatus === 'late')>
+                                        <span>Late</span>
+                                    </label>
+                                    <label class="flex min-h-11 lg:min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-rose-700 transition has-[:checked]:border-rose-500 has-[:checked]:bg-rose-50 lg:border-0 lg:bg-transparent lg:px-1.5 lg:py-1">
+                                        <input type="radio" name="records[{{ $trainee->id }}][status]" value="absent" class="status-radio text-rose-600 focus:ring-rose-500" @checked($currentStatus === 'absent')>
+                                        <span>Absent</span>
+                                    </label>
+                                    <label class="flex min-h-11 lg:min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-blue-700 transition has-[:checked]:border-blue-500 has-[:checked]:bg-blue-50 lg:border-0 lg:bg-transparent lg:px-1.5 lg:py-1">
+                                        <input type="radio" name="records[{{ $trainee->id }}][status]" value="excused" class="status-radio text-blue-600 focus:ring-blue-500" @checked($currentStatus === 'excused')>
+                                        <span>Excused</span>
+                                    </label>
+                                </div>
+
+                                <div class="hidden text-xs text-slate-500 lg:block">
+                                    @if($att?->timed_in_at)
+                                        <span class="font-semibold text-slate-700">{{ $att->timed_in_at->format('g:i A') }}</span>
+                                        <span class="block text-[10px] text-slate-400">({{ $att->check_in_type === 'activity_time_in' ? 'Activity Time-In' : 'Class Sheet' }})</span>
+                                    @else
+                                        <span class="text-slate-400">&mdash;</span>
+                                    @endif
+                                </div>
+
+                                <div>
+                                    <input type="text" name="records[{{ $trainee->id }}][notes]" value="{{ $att?->notes }}" placeholder="Optional remarks..." aria-label="Remarks for {{ $trainee->full_name }}" class="form-field py-2 text-xs">
+                                </div>
+                            </div>
+                        @endforeach
                     </div>
 
                     <div class="flex items-center justify-end gap-3 border-t border-slate-100 bg-slate-50/50 p-4">
-                        <button type="submit" class="inline-flex items-center gap-2 rounded-xl bg-purple-700 px-5 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-purple-800">
-                            <i class="fa-solid fa-floppy-disk"></i>
+                        <button type="submit" class="inline-flex min-h-11 w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-purple-700 px-5 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-purple-800">
+                            <x-dashboard-icon name="save" class="h-4 w-4 shrink-0" />
                             <span>Save Attendance</span>
                         </button>
                     </div>
@@ -243,19 +255,54 @@
                             <h2 class="text-lg font-bold text-slate-900">TESDA Attendance Compliance Roster</h2>
                             <p class="text-xs text-slate-500 mt-0.5">Learners must maintain at least 80% attendance to qualify for certification.</p>
                         </div>
-                        <div class="flex items-center gap-2">
-                            <a href="{{ route('trainer.attendance.export', $selectedBatch) }}" class="inline-flex items-center gap-2 rounded-xl bg-purple-700 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-purple-800">
-                                <i class="fa-solid fa-file-excel"></i>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <a href="{{ route('trainer.attendance.export', $selectedBatch) }}" class="inline-flex min-h-11 flex-1 sm:flex-none items-center justify-center gap-2 rounded-xl bg-purple-700 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-purple-800">
+                                <x-dashboard-icon name="file-excel" class="h-4 w-4 shrink-0" />
                                 <span>Download Excel Workbook (.xlsx)</span>
                             </a>
-                            <a href="{{ route('trainer.attendance.export', ['batch' => $selectedBatch, 'format' => 'csv']) }}" class="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 shadow-sm hover:bg-slate-50">
-                                <i class="fa-solid fa-file-csv text-slate-500"></i>
+                            <a href="{{ route('trainer.attendance.export', ['batch' => $selectedBatch, 'format' => 'csv']) }}" class="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 shadow-sm hover:bg-slate-50">
+                                <x-dashboard-icon name="download" class="h-4 w-4 shrink-0 text-slate-500" />
                                 <span>CSV</span>
                             </a>
                         </div>
                     </div>
 
-                    <div class="overflow-x-auto">
+                    <!-- Mobile Compliance Cards (<md) -->
+                    <div class="divide-y divide-slate-200 md:hidden">
+                        @forelse($summary['trainees'] as $t)
+                            <article class="space-y-3 p-4">
+                                <div class="flex items-start justify-between gap-2.5">
+                                    <div class="min-w-0">
+                                        <p class="truncate font-bold text-slate-900">{{ $t['name'] }}</p>
+                                        <p class="truncate text-xs text-slate-500">{{ $t['email'] }} · {{ $t['schedule'] }}</p>
+                                    </div>
+                                    <div class="shrink-0 text-right">
+                                        <p class="text-sm font-extrabold {{ $t['attendance_rate'] === null ? 'text-slate-500' : ($t['attendance_rate'] >= 80 ? 'text-emerald-700' : 'text-amber-700') }}">
+                                            {{ $t['attendance_rate'] === null ? '—' : $t['attendance_rate'].'%' }}
+                                        </p>
+                                        @if($t['is_compliant'] === null)
+                                            <span class="inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-700">Newly enrolled</span>
+                                        @elseif($t['is_compliant'])
+                                            <span class="inline-flex rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">Compliant</span>
+                                        @else
+                                            <span class="inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">At Risk (&lt;80%)</span>
+                                        @endif
+                                    </div>
+                                </div>
+                                <div class="grid grid-cols-5 gap-1.5 rounded-lg bg-slate-50 p-2 text-center text-[11px]">
+                                    <div><p class="text-slate-500">P</p><p class="font-bold text-emerald-700">{{ $t['present'] }}</p></div>
+                                    <div><p class="text-slate-500">L</p><p class="font-bold text-amber-700">{{ $t['late'] }}</p></div>
+                                    <div><p class="text-slate-500">A</p><p class="font-bold text-rose-700">{{ $t['absent'] }}</p></div>
+                                    <div><p class="text-slate-500">E</p><p class="font-bold text-blue-700">{{ $t['excused'] }}</p></div>
+                                    <div><p class="text-slate-500">Days</p><p class="font-bold text-slate-700">{{ $t['total_sessions'] }}</p></div>
+                                </div>
+                            </article>
+                        @empty
+                            <div class="p-8 text-center text-slate-500">No trainees enrolled.</div>
+                        @endforelse
+                    </div>
+
+                    <div class="hidden overflow-x-auto md:block">
                         <table class="w-full text-left text-sm text-slate-600">
                             <thead class="bg-slate-100/75 text-xs uppercase tracking-wider text-slate-600 border-b border-slate-200">
                                 <tr>

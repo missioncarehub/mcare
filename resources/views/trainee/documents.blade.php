@@ -49,7 +49,7 @@
     >
         <div class="flex items-center justify-between gap-3">
             <p class="dashboard-section-kicker">Certificate of Training Completion</p>
-            <button type="button" class="text-xs font-bold text-purple-700 hover:text-purple-900" data-cotc-hide>Hide</button>
+            <button type="button" class="inline-flex min-h-10 items-center px-2 text-xs font-bold text-purple-700 hover:text-purple-900" data-cotc-hide>Hide</button>
         </div>
         <div class="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
             <div class="max-w-2xl">
@@ -75,8 +75,8 @@
         <div class="mt-5 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
             @foreach($completionEligibility['checks'] as $check)
                 <div class="flex items-start gap-3 border border-slate-200 p-3">
-                    <span class="mt-0.5 text-xs font-black {{ $check['passed'] ? 'text-emerald-600' : 'text-slate-400' }}">{{ $check['passed'] ? 'PASS' : 'WAIT' }}</span>
-                    <span><span class="block text-sm font-bold text-slate-900">{{ $check['label'] }}</span><span class="mt-1 block text-xs text-slate-500">{{ $check['detail'] }}</span></span>
+                    <span class="mt-0.5 shrink-0 text-xs font-black {{ $check['passed'] ? 'text-emerald-600' : 'text-slate-400' }}">{{ $check['passed'] ? 'PASS' : 'WAIT' }}</span>
+                    <span class="min-w-0"><span class="block text-sm font-bold text-slate-900">{{ $check['label'] }}</span><span class="mt-1 block text-xs text-slate-500">{{ $check['detail'] }}</span></span>
                 </div>
             @endforeach
         </div>
@@ -84,7 +84,7 @@
     </article>
 
     <div><p class="dashboard-section-kicker">Enrollment files</p><h2 class="mt-2 text-xl font-bold text-slate-950">Submitted registration files</h2></div>
-    <div class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 sm:gap-4">
         @foreach ($documents as $documentKey => $document)
             @php
                 $feedback = data_get($application->document_review, $documentKey, []);

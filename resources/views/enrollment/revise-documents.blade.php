@@ -80,7 +80,7 @@
                                     <div data-upload-zone class="enrollment-upload-zone relative mt-4 rounded-2xl border-2 border-dashed border-purple-200 bg-white px-5 py-7 text-center transition hover:border-purple-400 hover:bg-purple-50/50">
                                         <input id="{{ $document['input'] }}" name="{{ $document['input'] }}" type="file" accept="{{ $document['accept'] }}" required class="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0">
                                         <p class="text-sm font-bold text-purple-700">Click to upload or drag and drop</p>
-                                        <p data-upload-name class="mt-1 text-xs font-semibold text-slate-500">No file selected</p>
+                                        <p data-upload-name class="mt-1 break-all text-xs font-semibold text-slate-500">No file selected</p>
                                     </div>
                                     @error($document['input'])
                                         <p class="mt-2 text-sm font-semibold text-red-600">{{ $message }}</p>
@@ -100,6 +100,8 @@
             </section>
         </article>
     </main>
+
+    <x-public-official-footer />
 
     <script>
         document.querySelectorAll('[data-upload-zone] input[type="file"]').forEach((input) => {

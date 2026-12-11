@@ -157,6 +157,7 @@
         }
 
         .row .label {
+            flex-shrink: 0;
             color: #6b7280;
         }
 
@@ -211,17 +212,20 @@
 
         .cashier-line {
             display: flex;
+            flex-wrap: wrap;
             align-items: flex-end;
-            gap: 0.5rem;
+            gap: 0.35rem 0.5rem;
             min-height: 1.45rem;
             font-size: 0.8rem;
         }
 
         .cashier-line b {
-            flex: 1 1 auto;
+            flex: 1 1 8rem;
+            min-width: 0;
             min-height: 1rem;
             border-bottom: 1px solid #111827;
             font-weight: normal;
+            overflow-wrap: anywhere;
         }
 
         .stamp-box {
@@ -239,6 +243,7 @@
             .actions,
             .actions-group {
                 flex-direction: row;
+                flex-wrap: wrap;
                 align-items: center;
             }
 

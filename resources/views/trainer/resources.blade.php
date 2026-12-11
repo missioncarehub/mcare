@@ -595,7 +595,7 @@
         @endphp
 
         <!-- Metrics Grid -->
-        <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4 mb-6">
+        <div class="grid grid-cols-2 gap-3 xl:grid-cols-4 mb-6">
             <article class="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
                 <span class="text-xs font-bold uppercase tracking-wider text-stone-500">Total Submissions</span>
                 <strong class="mt-1 block text-2xl font-bold text-stone-900">{{ number_format($subCount) }}</strong>
@@ -642,9 +642,74 @@
             </p>
         </div>
 
-        <!-- Submissions Table -->
+        <!-- Submissions List (Mobile Cards <lg, Full Table lg+) -->
         <div class="rounded-2xl border border-stone-200 bg-white shadow-sm overflow-hidden">
-            <div class="overflow-x-auto">
+            <div class="divide-y divide-stone-200 lg:hidden">
+                @forelse($submissionList as $attempt)
+                    @php
+                        $learner = $attempt->application;
+                        $learnerName = $learner ? trim($learner->first_name.' '.$learner->last_name) : ($attempt->application?->user?->name ?? 'Trainee');
+                        $submittedFiles = $attempt->submittedFiles();
+                        $submittedTexts = $attempt->submittedTexts();
+                        $isPendingReview = $attempt->isPendingReview();
+                    @endphp
+                    <article class="space-y-3 p-4 submission-card"
+                        data-student-name="{{ strtolower($learnerName) }}"
+                        data-student-email="{{ strtolower($learner?->email ?? '') }}"
+                        data-quiz-id="{{ $attempt->quiz_id }}"
+                        data-quiz-title="{{ strtolower($attempt->quiz?->title ?? '') }}"
+                        data-result="{{ $isPendingReview ? 'pending_review' : ($attempt->passed ? 'passed' : 'failed') }}">
+                        <div class="flex items-start justify-between gap-2.5">
+                            <div class="flex min-w-0 items-center gap-2.5">
+                                <x-user-avatar :user="$learner?->user" :name="$learnerName" class="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-purple-100 text-xs font-bold text-purple-800" />
+                                <div class="min-w-0">
+                                    <p class="truncate text-sm font-bold text-stone-900">{{ $learnerName }}</p>
+                                    <p class="truncate text-xs text-stone-500">{{ $attempt->quiz?->title }} · #{{ $attempt->attempt_number }}</p>
+                                </div>
+                            </div>
+                            <span class="shrink-0 inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold ring-1 {{ $isPendingReview ? 'bg-amber-50 text-amber-800 ring-amber-200' : ($attempt->passed ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-rose-50 text-rose-700 ring-rose-200') }}">
+                                {{ $isPendingReview ? 'Pending review' : ($attempt->passed ? 'Passed' : 'Did not pass') }}
+                            </span>
+                        </div>
+                        <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-stone-50 px-3 py-2 text-xs">
+                            <span class="text-stone-500">{{ $attempt->submitted_at?->format('M d, Y g:i A') ?? '—' }}</span>
+                            <span class="font-bold text-stone-900">
+                                @if($isPendingReview)
+                                    Pending ({{ number_format((float) $attempt->earned_points, 1) }}/{{ number_format((float) $attempt->total_points, 1) }} pts)
+                                @else
+                                    {{ number_format((float) $attempt->score_percent, 1) }}% ({{ number_format((float) $attempt->earned_points, 1) }}/{{ number_format((float) $attempt->total_points, 1) }} pts)
+                                @endif
+                            </span>
+                        </div>
+                        @if($submittedTexts->isNotEmpty() || $submittedFiles->isNotEmpty())
+                            <div class="flex flex-wrap gap-1.5">
+                                @if($submittedTexts->isNotEmpty())
+                                    <span class="inline-flex items-center rounded bg-sky-50 px-2 py-1 text-[11px] font-bold text-sky-800 ring-1 ring-sky-200">{{ $submittedTexts->count() }} written</span>
+                                @endif
+                                @foreach($submittedFiles as $qId => $fileAnswer)
+                                    <a href="{{ route('trainer.quizzes.attempts.download', ['quiz' => $attempt->quiz, 'attempt' => $attempt, 'question' => $qId]) }}" class="inline-flex min-h-9 items-center gap-1 rounded bg-purple-50 px-2.5 py-1 text-xs font-semibold text-purple-700 hover:bg-purple-100">
+                                        <x-dashboard-icon name="document" class="h-3.5 w-3.5 shrink-0" />
+                                        <span class="truncate max-w-[10rem]">{{ $fileAnswer['original_name'] ?? 'File' }}</span>
+                                    </a>
+                                @endforeach
+                            </div>
+                        @endif
+                        @if($attempt->quiz)
+                            <a href="{{ route('trainer.quizzes.attempts.show', [$attempt->quiz, $attempt]) }}" class="{{ $isPendingReview ? 'primary-action' : 'secondary-action' }} w-full justify-center text-xs">
+                                {{ $isPendingReview ? 'Check & Grade' : 'Inspect' }}
+                            </a>
+                        @endif
+                    </article>
+                @empty
+                    <div class="px-4 py-12 text-center text-stone-500">
+                        <x-dashboard-icon name="list-check" class="mx-auto h-8 w-8 text-stone-300 mb-2" />
+                        <p class="font-bold">No student quiz submissions yet</p>
+                        <p class="text-xs text-stone-400 mt-0.5">When trainees submit quizzes, their attempts and scores will be listed here.</p>
+                    </div>
+                @endforelse
+            </div>
+
+            <div class="hidden overflow-x-auto lg:block">
                 <table class="w-full text-left text-xs" id="submissions-table">
                     <thead class="bg-stone-50 border-b border-stone-200 text-stone-600 font-bold uppercase tracking-wider">
                         <tr>
@@ -994,8 +1059,8 @@
             filterButtons.forEach(btn => {
                 const isCurrent = btn.dataset.classworkTab === activeTab;
                 btn.className = isCurrent
-                    ? 'rounded-xl px-4 py-2 text-xs font-bold transition bg-purple-700 text-white shadow-sm'
-                    : 'rounded-xl px-4 py-2 text-xs font-bold transition bg-stone-100 text-stone-700 hover:bg-stone-200';
+                    ? 'inline-flex min-h-11 items-center rounded-xl px-4 py-2 text-xs font-bold transition bg-purple-700 text-white shadow-sm'
+                    : 'inline-flex min-h-11 items-center rounded-xl px-4 py-2 text-xs font-bold transition bg-stone-100 text-stone-700 hover:bg-stone-200';
                 btn.setAttribute('aria-selected', isCurrent ? 'true' : 'false');
             });
 
@@ -1030,32 +1095,37 @@
         const subQuiz = document.getElementById('submissions-quiz-filter');
         const subResult = document.getElementById('submissions-result-filter');
         const subRows = document.querySelectorAll('.submission-row');
+        const subCards = document.querySelectorAll('.submission-card');
         const subCounter = document.getElementById('submissions-counter');
 
         function filterSubmissions() {
-            if (!subRows.length) return;
+            if (!subRows.length && !subCards.length) return;
             const searchVal = (subSearch?.value || '').toLowerCase().trim();
             const quizVal = (subQuiz?.value || '').trim();
             const resultVal = (subResult?.value || '').trim();
 
+            const matchesRow = (el) => {
+                const name = el.dataset.studentName || '';
+                const email = el.dataset.studentEmail || '';
+                const quizId = el.dataset.quizId || '';
+                const quizTitle = el.dataset.quizTitle || '';
+                const result = el.dataset.result || '';
+                return (!searchVal || name.includes(searchVal) || email.includes(searchVal) || quizTitle.includes(searchVal))
+                    && (!quizVal || quizId === quizVal)
+                    && (!resultVal || result === resultVal);
+            };
+
             let visibleCount = 0;
             subRows.forEach(row => {
-                const name = row.dataset.studentName || '';
-                const email = row.dataset.studentEmail || '';
-                const quizId = row.dataset.quizId || '';
-                const quizTitle = row.dataset.quizTitle || '';
-                const result = row.dataset.result || '';
-
-                const matchesSearch = !searchVal || name.includes(searchVal) || email.includes(searchVal) || quizTitle.includes(searchVal);
-                const matchesQuiz = !quizVal || quizId === quizVal;
-                const matchesResult = !resultVal || result === resultVal;
-
-                if (matchesSearch && matchesQuiz && matchesResult) {
+                if (matchesRow(row)) {
                     row.style.display = '';
                     visibleCount++;
                 } else {
                     row.style.display = 'none';
                 }
+            });
+            subCards.forEach(card => {
+                card.style.display = matchesRow(card) ? '' : 'none';
             });
 
             if (subCounter) {

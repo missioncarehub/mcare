@@ -137,12 +137,13 @@
                                 @foreach ($stages as $index => $stage)
                                     <li class="flex items-start gap-3 rounded-xl border border-slate-100 bg-slate-50/50 p-3">
                                         <span class="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full text-[11px] font-black ring-1 {{ $badgeToneByState[$stage['state']] ?? 'bg-slate-50 text-slate-500 ring-slate-100' }}">{{ $index + 1 }}</span>
-                                        <div class="min-w-0">
-                                            <p class="font-bold text-slate-900">{{ $stage['label'] }}
-                                                <span class="ml-2 inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold ring-1 {{ $badgeToneByState[$stage['state']] ?? 'bg-slate-50 text-slate-500 ring-slate-100' }}">
+                                        <div class="min-w-0 flex-1">
+                                            <div class="flex flex-wrap items-center gap-2">
+                                                <p class="font-bold text-slate-900">{{ $stage['label'] }}</p>
+                                                <span class="inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold ring-1 {{ $badgeToneByState[$stage['state']] ?? 'bg-slate-50 text-slate-500 ring-slate-100' }}">
                                                     {{ $stage['state'] === 'blocked' && $stage['key'] === 'documents' ? 'Need changes' : ($stateLabels[$stage['state']] ?? ucfirst($stage['state'])) }}
                                                 </span>
-                                            </p>
+                                            </div>
                                             <p class="mt-1 text-xs text-slate-600">{{ $stage['description'] }}</p>
                                         </div>
                                     </li>
@@ -176,13 +177,13 @@
                                                     </div>
 
                                                     <!-- Unlocked replacement form (no verifier field needed) -->
-                                                    <form method="POST" action="{{ route('applications.documents.replace') }}" enctype="multipart/form-data" data-doc-unlocked class="{{ $isDocumentUploadAuthorized ? '' : 'hidden' }} space-y-2">
+                                                    <form method="POST" action="{{ route('applications.documents.replace') }}" enctype="multipart/form-data" data-doc-unlocked class="{{ $isDocumentUploadAuthorized ? '' : 'hidden' }} space-y-2.5">
                                                         @csrf
                                                         <input type="hidden" name="application_number" value="{{ $admission->application_number }}">
                                                         <input type="hidden" name="document" value="{{ $document['key'] }}">
                                                         <label class="block text-xs font-bold uppercase tracking-wider text-slate-500" for="replacement-{{ $document['key'] }}">Upload replacement</label>
-                                                        <input id="replacement-{{ $document['key'] }}" name="replacement" type="file" accept="{{ in_array($document['key'], ['id-photo', 'signature'], true) ? '.jpg,.jpeg,.png' : '.pdf,.jpg,.jpeg,.png' }}" required>
-                                                        <button type="submit" class="secondary-action">Submit replacement</button>
+                                                        <input id="replacement-{{ $document['key'] }}" name="replacement" type="file" accept="{{ in_array($document['key'], ['id-photo', 'signature'], true) ? '.jpg,.jpeg,.png' : '.pdf,.jpg,.jpeg,.png' }}" required class="block w-full max-w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-700 file:mr-3 file:rounded-md file:border-0 file:bg-purple-50 file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-purple-700">
+                                                        <button type="submit" class="secondary-action w-full sm:w-auto">Submit replacement</button>
                                                     </form>
                                                 </div>
                                             @endif
@@ -242,18 +243,18 @@
 
     @if ($admission)
         <!-- OTP VERIFICATION MODAL -->
-        <div id="otp-modal" class="hidden fixed inset-0 z-50 overflow-y-auto bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="otp-modal-title">
-            <div class="relative w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl space-y-4">
+        <div id="otp-modal" class="hidden fixed inset-0 z-[70] overflow-y-auto bg-slate-950/70 backdrop-blur-xs flex justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="otp-modal-title">
+            <div class="relative my-auto w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-2xl space-y-4">
                 <!-- Close button -->
-                <button type="button" data-modal-close class="absolute top-4 right-4 rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition" aria-label="Close modal">
+                <button type="button" data-modal-close class="absolute top-3 right-3 inline-flex h-10 w-10 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-700 transition" aria-label="Close modal">
                     <span class="text-xl font-bold leading-none">&times;</span>
                 </button>
 
-                <div class="flex items-center gap-3">
+                <div class="flex items-center gap-3 pr-10">
                     <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-purple-100 text-purple-700 font-bold">
                         <x-dashboard-icon name="shield-check" class="w-6 h-6" />
                     </div>
-                    <div>
+                    <div class="min-w-0">
                         <h3 id="otp-modal-title" class="font-display text-base font-extrabold text-slate-950">Verify Your Identity</h3>
                         <p class="text-xs text-slate-500">Authorize document update for your application</p>
                     </div>
@@ -265,7 +266,7 @@
 
                 <!-- Masked Email Pill -->
                 <div class="flex items-center justify-center">
-                    <span id="otp-masked-email" class="inline-flex items-center gap-1.5 font-mono text-xs font-bold text-purple-900 bg-purple-50 border border-purple-200 px-3 py-1.5 rounded-lg">
+                    <span id="otp-masked-email" class="inline-flex max-w-full items-center gap-1.5 break-all text-center font-mono text-xs font-bold text-purple-900 bg-purple-50 border border-purple-200 px-3 py-1.5 rounded-lg">
                         Sending verification code...
                     </span>
                 </div>
@@ -316,6 +317,7 @@
                 function openModal() {
                     if (!modal) return;
                     modal.classList.remove('hidden');
+                    document.body.classList.add('overflow-hidden');
                     if (errorMsgEl) {
                         errorMsgEl.classList.add('hidden');
                         errorMsgEl.textContent = '';
@@ -332,6 +334,7 @@
                 function closeModal() {
                     if (!modal) return;
                     modal.classList.add('hidden');
+                    document.body.classList.remove('overflow-hidden');
                 }
 
                 function startCooldown(seconds) {

@@ -33,26 +33,49 @@
             ['label' => 'Calendar', 'short' => 'Calendar', 'icon' => 'fa-calendar-days', 'href' => route('trainer.sessions'), 'active' => request()->routeIs('trainer.sessions')],
         ];
         $trainerSecondaryNav = [
-            ['label' => 'Teaching Day', 'icon' => 'fa-gauge-high', 'href' => route('trainer.dashboard'), 'active' => request()->routeIs('trainer.dashboard')],
-            ['label' => 'Classes', 'icon' => 'fa-folder-open', 'href' => route('trainer.trainings'), 'active' => request()->routeIs('trainer.trainings')],
-            ['label' => 'Attendance', 'icon' => 'fa-clipboard-user', 'href' => route('trainer.attendance.index'), 'active' => request()->routeIs('trainer.attendance.*')],
-            ['label' => 'People', 'icon' => 'fa-users', 'href' => route('trainer.trainees'), 'active' => request()->routeIs('trainer.trainees')],
-            ['label' => 'Competency Records', 'icon' => 'fa-clipboard-list', 'href' => route('trainer.competencies.index'), 'active' => request()->routeIs('trainer.competencies.*')],
-            ['label' => 'Certificates', 'icon' => 'fa-award', 'href' => route('trainer.certificates'), 'active' => request()->routeIs('trainer.certificates')],
-            ['label' => 'Reports', 'icon' => 'fa-chart-column', 'href' => route('trainer.reports'), 'active' => request()->routeIs('trainer.reports')],
+            ['label' => 'Teaching Day', 'short' => 'Today', 'icon' => 'fa-gauge-high', 'href' => route('trainer.dashboard'), 'active' => request()->routeIs('trainer.dashboard')],
+            ['label' => 'Classes', 'short' => 'Classes', 'icon' => 'fa-folder-open', 'href' => route('trainer.trainings'), 'active' => request()->routeIs('trainer.trainings')],
+            ['label' => 'Attendance', 'short' => 'Attend', 'icon' => 'fa-clipboard-user', 'href' => route('trainer.attendance.index'), 'active' => request()->routeIs('trainer.attendance.*')],
+            ['label' => 'People', 'short' => 'People', 'icon' => 'fa-users', 'href' => route('trainer.trainees'), 'active' => request()->routeIs('trainer.trainees')],
+            ['label' => 'Competency Records', 'short' => 'Records', 'icon' => 'fa-clipboard-list', 'href' => route('trainer.competencies.index'), 'active' => request()->routeIs('trainer.competencies.*')],
+            ['label' => 'Certificates', 'short' => 'Certs', 'icon' => 'fa-award', 'href' => route('trainer.certificates'), 'active' => request()->routeIs('trainer.certificates')],
+            ['label' => 'Reports', 'short' => 'Reports', 'icon' => 'fa-chart-column', 'href' => route('trainer.reports'), 'active' => request()->routeIs('trainer.reports')],
         ];
+        $trainerUnreadNotifications = auth()->user()?->unreadNotifications()->count() ?? 0;
         $trainerAllNav = collect(array_merge($trainerPrimaryNav, $trainerSecondaryNav))->keyBy('label');
-        $trainerMobileLabels = ['Teaching Day', 'Stream', 'Classwork'];
+        $trainerMobileLabels = ['Teaching Day', 'Stream', 'Classwork', 'Attendance'];
         $trainerMobilePrimary = collect($trainerMobileLabels)
             ->map(fn (string $label) => $trainerAllNav->get($label))
             ->filter()
             ->values()
             ->all();
-        $trainerMobileMore = $trainerAllNav
-            ->reject(fn (array $item, string $label) => in_array($label, $trainerMobileLabels, true))
-            ->values()
-            ->push(['label' => 'Public site', 'icon' => 'fa-arrow-up-right-from-square', 'href' => route('landing'), 'active' => false])
-            ->all();
+        $trainerMobileMoreGroups = [
+            [
+                'label' => 'Classroom',
+                'items' => collect($trainerPrimaryNav)
+                    ->reject(fn (array $item) => in_array($item['label'], $trainerMobileLabels, true))
+                    ->values()
+                    ->all(),
+            ],
+            [
+                'label' => 'Teaching tools',
+                'items' => collect($trainerSecondaryNav)
+                    ->reject(fn (array $item) => in_array($item['label'], $trainerMobileLabels, true))
+                    ->values()
+                    ->all(),
+            ],
+            [
+                'label' => 'Account & Site',
+                'items' => array_values(array_filter([
+                    \Illuminate\Support\Facades\Route::has('notifications.index')
+                        ? ['label' => 'Notifications', 'icon' => 'message-circle', 'href' => route('notifications.index'), 'active' => request()->routeIs('notifications.*'), 'badge' => $trainerUnreadNotifications]
+                        : null,
+                    ['label' => 'Settings', 'icon' => 'gear', 'href' => route('account.settings'), 'active' => request()->routeIs('account.settings')],
+                    ['label' => 'Help', 'icon' => 'circle-question', 'href' => route('account.help'), 'active' => request()->routeIs('account.help')],
+                    ['label' => 'Public site', 'icon' => 'fa-arrow-up-right-from-square', 'href' => route('landing'), 'active' => false],
+                ])),
+            ],
+        ];
     @endphp
 
     <aside id="trainer-dashboard-sidebar" class="dashboard-sidebar" data-dashboard-sidebar>
@@ -154,18 +177,11 @@
                         <span class="hidden max-w-36 truncate sm:block">{{ $trainerName }}</span>
                         <x-dashboard-icon name="chevron-down" class="dashboard-chevron text-xs text-slate-400 transition" />
                     </summary>
-                    <div class="absolute right-0 mt-2 w-56 rounded-xl border border-slate-200 bg-white p-2 shadow-lg">
+                    <div class="absolute right-0 z-50 mt-2 w-56 rounded-xl border border-slate-200 bg-white p-2 shadow-lg">
                         <x-dashboard-account-actions :logout-route="route('logout')" role-label="Trainer" />
                     </div>
                 </details>
             </div>
-            <x-dashboard-mobile-navigation
-                :primary-items="$trainerMobilePrimary"
-                :more-items="$trainerMobileMore"
-                label="Mobile trainer navigation"
-                menu-title="Trainer destinations"
-                role="trainer"
-            />
         </header>
 
         <main class="dashboard-main">
@@ -176,6 +192,14 @@
             <p>Official institutional records. Use of this system is restricted to assigned MCARE trainers.</p>
         </footer>
     </div>
+
+    <x-dashboard-mobile-navigation
+        :primary-items="$trainerMobilePrimary"
+        :more-groups="$trainerMobileMoreGroups"
+        label="Mobile trainer navigation"
+        menu-title="Trainer destinations"
+        role="trainer"
+    />
 
     <dialog class="lms-confirm-dialog" data-lms-confirm-dialog aria-labelledby="lms-confirm-title">
         <form method="dialog" class="lms-confirm-card">

@@ -47,9 +47,9 @@
 
                 <p class="enrollment-notice enrollment-notice-amber">Email verification confirms mailbox ownership only. Alumni access is activated only after physical identity, COTC/TOR, and archive verification.</p>
 
-                <div class="flex flex-wrap gap-3">
-                    <a href="{{ route('login') }}" class="primary-action">Go to sign in</a>
-                    <a href="{{ route('landing') }}" class="secondary-action">Return to public site</a>
+                <div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+                    <a href="{{ route('login') }}" class="primary-action w-full sm:w-auto">Go to sign in</a>
+                    <a href="{{ route('landing') }}" class="secondary-action w-full sm:w-auto">Return to public site</a>
                 </div>
             </div>
         </article>

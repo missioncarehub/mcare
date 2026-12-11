@@ -57,11 +57,16 @@
                     @endif
                 @endforeach
                 <label for="{{ $calendarId }}-month" class="sr-only">Choose month</label>
-                <input id="{{ $calendarId }}-month" type="month" name="month" value="{{ $month->format('Y-m') }}">
+                <input id="{{ $calendarId }}-month" type="month" name="month" value="{{ $month->format('Y-m') }}" placeholder="YYYY-MM">
                 <button type="submit">Go</button>
             </form>
         </div>
     </header>
+
+    <div class="flex items-center gap-4 border-b border-slate-100 bg-slate-50/70 px-4 py-2 text-[11px] font-semibold text-slate-600 md:hidden" aria-label="Schedule dot legend">
+        <span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full bg-purple-700 status-dot" aria-hidden="true"></span>AM Session</span>
+        <span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full bg-amber-500 status-dot" aria-hidden="true"></span>PM Session</span>
+    </div>
 
     <div class="training-calendar-layout">
         <div class="training-calendar-board">

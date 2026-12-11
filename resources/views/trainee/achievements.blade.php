@@ -30,7 +30,7 @@
                         @endif
                     </div>
 
-                    <dl class="mt-4 grid gap-3 text-sm sm:grid-cols-2">
+                    <dl class="mt-4 grid grid-cols-2 gap-3 text-sm">
                         <div>
                             <dt class="text-xs font-bold uppercase tracking-wide text-slate-500">Salary</dt>
                             <dd class="mt-1 font-semibold text-slate-900">{{ $job?->estimated_salary ?: 'See Career Hub' }}</dd>
@@ -79,7 +79,7 @@
                         <div class="mt-4 rounded-lg border border-amber-100 bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-950">
                             Your placement certificate was submitted and is waiting for MCARE review.
                             @if ($achievement->placement_certificate)
-                                <a href="{{ route('trainee.achievements.placement-certificate', $achievement) }}" target="_blank" class="mt-2 inline-flex items-center gap-1 font-bold text-amber-900 underline decoration-amber-300 hover:text-amber-950">
+                                <a href="{{ route('trainee.achievements.placement-certificate', $achievement) }}" target="_blank" class="mt-2 inline-flex min-h-10 items-center gap-1.5 font-bold text-amber-900 underline decoration-amber-300 hover:text-amber-950">
                                     <x-dashboard-icon name="file-text" class="h-4 w-4" />
                                     View submitted certificate
                                 </a>
@@ -89,7 +89,7 @@
                         <div class="mt-4 rounded-lg border border-emerald-100 bg-emerald-50 px-4 py-3 text-sm leading-6 text-emerald-950">
                             This career is fully awarded in your MCARE career history.
                             @if ($achievement->placement_certificate)
-                                <a href="{{ route('trainee.achievements.placement-certificate', $achievement) }}" target="_blank" class="mt-2 inline-flex items-center gap-1 font-bold text-emerald-900 underline decoration-emerald-300 hover:text-emerald-950">
+                                <a href="{{ route('trainee.achievements.placement-certificate', $achievement) }}" target="_blank" class="mt-2 inline-flex min-h-10 items-center gap-1.5 font-bold text-emerald-900 underline decoration-emerald-300 hover:text-emerald-950">
                                     <x-dashboard-icon name="file-text" class="h-4 w-4" />
                                     View awarded certificate
                                 </a>

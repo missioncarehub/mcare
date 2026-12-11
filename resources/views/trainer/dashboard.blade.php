@@ -36,47 +36,47 @@
                 <a href="{{ route('trainer.trainees') }}" class="secondary-action inline-flex items-center justify-center text-sm font-bold">View trainees</a>
             </div>
         </div>
-        <div class="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <div class="rounded-lg border border-stone-200 bg-stone-50 p-4">
-                <div class="flex items-start justify-between gap-3">
-                    <p class="text-xs font-bold uppercase tracking-wide text-stone-500">Published modules</p>
-                    <span class="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-purple-50 text-purple-700 ring-1 ring-purple-100">
+        <div class="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <a href="{{ route('trainer.resources') }}" class="block rounded-lg border border-stone-200 bg-stone-50 p-3.5 sm:p-4 transition hover:border-purple-300">
+                <div class="flex items-start justify-between gap-2">
+                    <p class="text-[11px] sm:text-xs font-bold uppercase tracking-wide text-stone-500">Published modules</p>
+                    <span class="grid h-8 w-8 sm:h-9 sm:w-9 shrink-0 place-items-center rounded-lg bg-purple-50 text-purple-700 ring-1 ring-purple-100">
                         <x-dashboard-icon name="book-open" />
                     </span>
                 </div>
                 <p class="mt-2 text-2xl font-bold text-stone-950">{{ $moduleCount }}</p>
-                <a href="{{ route('trainer.resources') }}" class="mt-2 block text-xs font-bold text-purple-700 hover:text-purple-900">View modules →</a>
-            </div>
-            <div class="rounded-lg border border-stone-200 bg-stone-50 p-4">
-                <div class="flex items-start justify-between gap-3">
-                    <p class="text-xs font-bold uppercase tracking-wide text-stone-500">Quizzes & Assessments</p>
-                    <span class="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-amber-50 text-amber-700 ring-1 ring-amber-100">
+                <span class="mt-2 inline-flex min-h-8 items-center text-xs font-bold text-purple-700">View modules →</span>
+            </a>
+            <a href="{{ route('trainer.resources') }}#assessments-hub" class="block rounded-lg border border-stone-200 bg-stone-50 p-3.5 sm:p-4 transition hover:border-amber-300">
+                <div class="flex items-start justify-between gap-2">
+                    <p class="text-[11px] sm:text-xs font-bold uppercase tracking-wide text-stone-500">Quizzes & Assessments</p>
+                    <span class="grid h-8 w-8 sm:h-9 sm:w-9 shrink-0 place-items-center rounded-lg bg-amber-50 text-amber-700 ring-1 ring-amber-100">
                         <x-dashboard-icon name="clipboard-list" />
                     </span>
                 </div>
                 <p class="mt-2 text-2xl font-bold text-amber-700">{{ $quizCount ?? 0 }}</p>
-                <a href="{{ route('trainer.resources') }}#assessments-hub" class="mt-2 block text-xs font-bold text-amber-800 hover:text-amber-950">View quizzes →</a>
-            </div>
-            <div class="rounded-lg border border-stone-200 bg-stone-50 p-4">
-                <div class="flex items-start justify-between gap-3">
-                    <p class="text-xs font-bold uppercase tracking-wide text-stone-500">Assigned learners</p>
-                    <span class="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-sky-50 text-sky-700 ring-1 ring-sky-100">
+                <span class="mt-2 inline-flex min-h-8 items-center text-xs font-bold text-amber-800">View quizzes →</span>
+            </a>
+            <a href="{{ route('trainer.trainees') }}" class="block rounded-lg border border-stone-200 bg-stone-50 p-3.5 sm:p-4 transition hover:border-sky-300">
+                <div class="flex items-start justify-between gap-2">
+                    <p class="text-[11px] sm:text-xs font-bold uppercase tracking-wide text-stone-500">Assigned learners</p>
+                    <span class="grid h-8 w-8 sm:h-9 sm:w-9 shrink-0 place-items-center rounded-lg bg-sky-50 text-sky-700 ring-1 ring-sky-100">
                         <x-dashboard-icon name="users" />
                     </span>
                 </div>
                 <p class="mt-2 text-2xl font-bold text-stone-950">{{ $stats['total_trainees'] ?? 0 }}</p>
-                <a href="{{ route('trainer.trainees') }}" class="mt-2 block text-xs font-bold text-stone-700 hover:text-stone-900">View roster →</a>
-            </div>
-            <div class="rounded-lg border border-stone-200 bg-stone-50 p-4">
-                <div class="flex items-start justify-between gap-3">
-                    <p class="text-xs font-bold uppercase tracking-wide text-stone-500">Sessions today</p>
-                    <span class="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-emerald-50 text-emerald-700 ring-1 ring-emerald-100">
+                <span class="mt-2 inline-flex min-h-8 items-center text-xs font-bold text-stone-700">View roster →</span>
+            </a>
+            <a href="{{ route('trainer.sessions') }}" class="block rounded-lg border border-stone-200 bg-stone-50 p-3.5 sm:p-4 transition hover:border-emerald-300">
+                <div class="flex items-start justify-between gap-2">
+                    <p class="text-[11px] sm:text-xs font-bold uppercase tracking-wide text-stone-500">Sessions today</p>
+                    <span class="grid h-8 w-8 sm:h-9 sm:w-9 shrink-0 place-items-center rounded-lg bg-emerald-50 text-emerald-700 ring-1 ring-emerald-100">
                         <x-dashboard-icon name="calendar-days" />
                     </span>
                 </div>
                 <p class="mt-2 text-2xl font-bold text-stone-950">{{ $stats['sessions_today'] ?? 0 }}</p>
-                <a href="{{ route('trainer.sessions') }}" class="mt-2 block text-xs font-bold text-stone-700 hover:text-stone-900">Open calendar →</a>
-            </div>
+                <span class="mt-2 inline-flex min-h-8 items-center text-xs font-bold text-stone-700">Open calendar →</span>
+            </a>
         </div>
     </section>
 
@@ -87,7 +87,7 @@
                     <h2 class="text-xl font-bold text-stone-950">Today's schedule</h2>
                     <p class="mt-1 text-sm text-stone-600">Every session stays visible. Only the status rail animates when a class is currently in progress.</p>
                 </div>
-                <span class="text-sm font-medium text-stone-500">{{ $teachingTimeline->count() }} {{ \Illuminate\Support\Str::plural('session', $teachingTimeline->count()) }}</span>
+                <span class="shrink-0 whitespace-nowrap text-sm font-medium text-stone-500">{{ $teachingTimeline->count() }} {{ \Illuminate\Support\Str::plural('session', $teachingTimeline->count()) }}</span>
             </div>
 
             <ol class="trainer-day-agenda">

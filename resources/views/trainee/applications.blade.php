@@ -14,32 +14,32 @@
             $rejected = $statusCounts['rejected'] ?? $applications->where('status', \App\Models\CareerInquiry::STATUS_REJECTED)->count();
         @endphp
 
-        <div class="grid gap-3 sm:grid-cols-3">
-            <div class="dashboard-panel flex items-center gap-4 p-4">
-                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-700">
-                    <x-dashboard-icon name="clock" class="h-5 w-5" />
+        <div class="grid grid-cols-3 gap-2.5 sm:gap-3">
+            <div class="dashboard-panel flex flex-col sm:flex-row items-start sm:items-center gap-2 sm:gap-4 p-3 sm:p-4">
+                <span class="flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-700">
+                    <x-dashboard-icon name="clock" class="h-4 w-4 sm:h-5 sm:w-5" />
                 </span>
                 <div>
-                    <p class="text-2xl font-black text-slate-950">{{ $pending }}</p>
-                    <p class="text-xs font-semibold text-slate-500">Pending</p>
+                    <p class="text-xl sm:text-2xl font-black text-slate-950">{{ $pending }}</p>
+                    <p class="text-[11px] sm:text-xs font-semibold text-slate-500">Pending</p>
                 </div>
             </div>
-            <div class="dashboard-panel flex items-center gap-4 p-4">
-                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700">
-                    <x-dashboard-icon name="circle-check" class="h-5 w-5" />
+            <div class="dashboard-panel flex flex-col sm:flex-row items-start sm:items-center gap-2 sm:gap-4 p-3 sm:p-4">
+                <span class="flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700">
+                    <x-dashboard-icon name="circle-check" class="h-4 w-4 sm:h-5 sm:w-5" />
                 </span>
                 <div>
-                    <p class="text-2xl font-black text-slate-950">{{ $approved }}</p>
-                    <p class="text-xs font-semibold text-slate-500">Approved</p>
+                    <p class="text-xl sm:text-2xl font-black text-slate-950">{{ $approved }}</p>
+                    <p class="text-[11px] sm:text-xs font-semibold text-slate-500">Approved</p>
                 </div>
             </div>
-            <div class="dashboard-panel flex items-center gap-4 p-4">
-                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-red-50 text-red-700">
-                    <x-dashboard-icon name="xmark" class="h-5 w-5" />
+            <div class="dashboard-panel flex flex-col sm:flex-row items-start sm:items-center gap-2 sm:gap-4 p-3 sm:p-4">
+                <span class="flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-lg bg-red-50 text-red-700">
+                    <x-dashboard-icon name="xmark" class="h-4 w-4 sm:h-5 sm:w-5" />
                 </span>
                 <div>
-                    <p class="text-2xl font-black text-slate-950">{{ $rejected }}</p>
-                    <p class="text-xs font-semibold text-slate-500">Not approved</p>
+                    <p class="text-xl sm:text-2xl font-black text-slate-950">{{ $rejected }}</p>
+                    <p class="text-[11px] sm:text-xs font-semibold text-slate-500">Not approved</p>
                 </div>
             </div>
         </div>
@@ -102,9 +102,11 @@
                             <p class="text-xs font-bold uppercase tracking-wide text-slate-500">Attached credentials</p>
                             <ul class="mt-2 space-y-1.5">
                                 @foreach ($application->credential_paths as $idx => $credential)
-                                    <li class="flex items-center gap-2 text-sm">
-                                        <x-dashboard-icon name="file-text" class="h-4 w-4 shrink-0 text-purple-600" />
-                                        <a href="{{ route('trainee.applications.credential', [$application, $idx]) }}" target="_blank" class="truncate font-semibold text-purple-700 underline decoration-purple-200 hover:text-purple-900">{{ data_get($credential, 'name', 'Credential '.($idx + 1)) }}</a>
+                                    <li>
+                                        <a href="{{ route('trainee.applications.credential', [$application, $idx]) }}" target="_blank" class="inline-flex min-h-10 max-w-full items-center gap-2 text-sm font-semibold text-purple-700 underline decoration-purple-200 hover:text-purple-900">
+                                            <x-dashboard-icon name="file-text" class="h-4 w-4 shrink-0 text-purple-600" />
+                                            <span class="truncate">{{ data_get($credential, 'name', 'Credential '.($idx + 1)) }}</span>
+                                        </a>
                                     </li>
                                 @endforeach
                             </ul>
@@ -117,7 +119,7 @@
 
                     @if ($application->isApproved())
                         <div class="mt-4 border-t border-slate-100 pt-4">
-                            <a href="{{ route('trainee.achievements') }}" class="inline-flex items-center gap-1.5 text-sm font-bold text-purple-700 hover:text-purple-900">
+                            <a href="{{ route('trainee.achievements') }}" class="inline-flex min-h-11 items-center gap-1.5 text-sm font-bold text-purple-700 hover:text-purple-900">
                                 <x-dashboard-icon name="award" class="h-4 w-4" />
                                 {{ $application->isCareerAwarded() ? 'View awarded career →' : 'Manage placement certificate →' }}
                             </a>

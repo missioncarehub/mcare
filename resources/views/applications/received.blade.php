@@ -28,13 +28,13 @@
                 <p class="enrollment-notice enrollment-notice-ok" role="status">
                     <strong>{{ $admission->fullName() }}</strong>, your application was submitted. A copy of this number was also sent to {{ $admission->email }}.
                 </p>
-                <div class="rounded-xl border border-purple-200 bg-purple-50 px-5 py-6 text-center">
+                <div class="rounded-xl border border-purple-200 bg-purple-50 px-4 py-5 sm:px-5 sm:py-6 text-center">
                     <p class="text-xs font-bold uppercase tracking-wider text-purple-700">Application number</p>
-                    <p class="mt-2 font-display text-3xl font-extrabold tracking-wide text-slate-950">{{ $admission->application_number }}</p>
+                    <p class="mt-2 break-all font-display text-xl sm:text-3xl font-extrabold tracking-wide text-slate-950">{{ $admission->application_number }}</p>
                 </div>
-                <div class="flex flex-wrap gap-3">
-                    <a href="{{ route('applications.status', ['application_number' => $admission->application_number]) }}" class="primary-action">Check status</a>
-                    <a href="{{ route('landing') }}" class="secondary-action">Return to public site</a>
+                <div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+                    <a href="{{ route('applications.status', ['application_number' => $admission->application_number]) }}" class="primary-action w-full sm:w-auto">Check status</a>
+                    <a href="{{ route('landing') }}" class="secondary-action w-full sm:w-auto">Return to public site</a>
                 </div>
             </div>
         </article>

@@ -74,7 +74,7 @@
                                 <input class="form-field" id="email" name="email" type="email" value="{{ old('email') }}" required>
                                 @error('email', 'alumniClaim')<p class="form-error">{{ $message }}</p>@enderror
                             </div>
-                            <div></div>
+                            <div class="hidden md:block"></div>
                             <div>
                                 <label class="form-label" for="password">Create password</label>
                                 <div class="enrollment-password-field">
@@ -190,10 +190,10 @@
                             <p class="enrollment-kicker">Optional COTC/TOR preview</p>
                             <p class="mt-2 text-sm leading-6 text-slate-600">Drag files here or choose up to two pages. Originals must still be presented on-site.</p>
                             <div class="mt-3 grid gap-3 sm:grid-cols-2">
-                                <div><label class="form-label" for="evidence_document">Page 1</label><input class="form-field" id="evidence_document" name="evidence_document" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" data-claim-file>@error('evidence_document', 'alumniClaim')<p class="form-error">{{ $message }}</p>@enderror</div>
-                                <div><label class="form-label" for="evidence_document_page_2">Page 2</label><input class="form-field" id="evidence_document_page_2" name="evidence_document_page_2" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" data-claim-file>@error('evidence_document_page_2', 'alumniClaim')<p class="form-error">{{ $message }}</p>@enderror</div>
+                                <div class="min-w-0"><label class="form-label" for="evidence_document">Page 1</label><input class="form-field max-w-full overflow-hidden text-xs file:mr-3 file:rounded-md file:border-0 file:bg-purple-50 file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-purple-700" id="evidence_document" name="evidence_document" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" data-claim-file>@error('evidence_document', 'alumniClaim')<p class="form-error">{{ $message }}</p>@enderror</div>
+                                <div class="min-w-0"><label class="form-label" for="evidence_document_page_2">Page 2</label><input class="form-field max-w-full overflow-hidden text-xs file:mr-3 file:rounded-md file:border-0 file:bg-purple-50 file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-purple-700" id="evidence_document_page_2" name="evidence_document_page_2" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" data-claim-file>@error('evidence_document_page_2', 'alumniClaim')<p class="form-error">{{ $message }}</p>@enderror</div>
                             </div>
-                            <p class="mt-3 text-xs font-semibold text-slate-600" data-claim-file-status>No optional preview selected.</p>
+                            <p class="mt-3 break-all text-xs font-semibold text-slate-600" data-claim-file-status>No optional preview selected.</p>
                         </div>
                     </section>
 
@@ -307,8 +307,16 @@
                     return;
                 }
                 if (!submit) return;
-                submit.disabled = true;
                 submit.textContent = 'Submitting claim...';
+                window.setTimeout(() => {
+                    submit.disabled = true;
+                }, 0);
+            });
+
+            window.addEventListener('pageshow', () => {
+                if (!submit) return;
+                submit.textContent = submit.dataset.defaultLabel || 'Submit alumni claim';
+                syncSubmitButton();
             });
         })();
     </script>

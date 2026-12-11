@@ -286,4 +286,102 @@ class LmsResponsiveRenderingTest extends TestCase
         $this->assertStringNotContainsString('pdf-page-watermark', $preview);
         $this->assertStringNotContainsString('items-start justify-center overflow-auto', $preview);
     }
+
+    public function test_trainer_trainee_graduate_and_public_portals_expose_system_wide_mobile_safeguards(): void
+    {
+        // 1. Global CSS safeguards: sticky-safe overflow-x: clip, shared form-label/form-error, stacked mobile tables, notifications p-0 protection
+        $dashboardCss = file_get_contents(resource_path('css/universal_dashboard_design.css'));
+        $appCss = file_get_contents(resource_path('css/app.css'));
+        $adminCss = file_get_contents(resource_path('css/admin_official.css'));
+        $landingCss = file_get_contents(resource_path('css/landing_official.css'));
+        $this->assertIsString($dashboardCss);
+        $this->assertIsString($appCss);
+        $this->assertIsString($adminCss);
+        $this->assertIsString($landingCss);
+        $this->assertStringContainsString('overflow-x: clip;', $dashboardCss);
+        $this->assertStringNotContainsString('::-webkit-scrollbar:horizontal', $dashboardCss);
+        $this->assertStringContainsString('.lms-responsive-table td::before', $dashboardCss);
+        $this->assertStringContainsString('.lms-module-mark-done', $dashboardCss);
+        $this->assertStringContainsString('.form-label', $appCss);
+        $this->assertStringContainsString('.form-error', $appCss);
+        $this->assertStringContainsString(':is(.dashboard-panel, .dashboard-card):not(.p-0)', $adminCss);
+        $this->assertStringContainsString('.landing-chat.is-open .landing-chat-panel', $landingCss);
+
+        // 2. Trainer portal: 5-col bottom bar outside sticky header, grouped More sheet with Notifications (no bell icon), attendance icons & roll-call, competency mobile cards
+        $trainer = $this->lmsUser('trainer');
+        $batch = $this->lmsBatch(['trainer_id' => $trainer->id]);
+        ['user' => $trainee, 'application' => $application] = $this->lmsTrainee($batch);
+
+        $trainerStreamHtml = $this->actingAs($trainer)
+            ->get(route('trainer.stream'))
+            ->assertOk()
+            ->assertSee('grid-template-columns: repeat(5, minmax(0, 1fr))', false)
+            ->assertSee('dashboard-mobile-menu-group', false)
+            ->assertSee('Account &amp; Site', false)
+            ->assertSee('Notifications')
+            ->getContent();
+        $this->assertGreaterThan(
+            strpos($trainerStreamHtml, '</header>'),
+            strpos($trainerStreamHtml, 'class="dashboard-mobile-bar"'),
+            'Trainer mobile bottom bar should be rendered outside the sticky topbar header stacking context.',
+        );
+
+        $this->actingAs($trainer)
+            ->get(route('trainer.attendance.index', ['batch_id' => $batch->id]))
+            ->assertOk()
+            ->assertDontSee('fa-solid', false)
+            ->assertSee('Mark All as Present');
+
+        $this->actingAs($trainer)
+            ->get(route('trainer.competencies.index', ['batch_id' => $batch->id]))
+            ->assertOk()
+            ->assertSee('md:grid-cols-2 lg:grid-cols-[minmax(13rem,1fr)_minmax(12rem,1fr)_10rem_auto]', false);
+
+        // 3. Trainee & Graduate portal: fixed Class Details grid span, mobile bottom bar outside header, Graduate role label, calendar AM/PM legend
+        $traineeDashHtml = $this->actingAs($trainee)
+            ->get(route('trainee.dashboard'))
+            ->assertOk()
+            ->assertDontSee('md:col-span-3', false)
+            ->assertSee('sm:col-span-2 xl:col-span-3', false)
+            ->getContent();
+        $this->assertGreaterThan(
+            strpos($traineeDashHtml, '</header>'),
+            strpos($traineeDashHtml, 'class="dashboard-mobile-bar"'),
+            'Trainee mobile bottom bar should be rendered outside the sticky topbar header stacking context.',
+        );
+
+        $this->actingAs($trainee)
+            ->get(route('trainee.schedule'))
+            ->assertOk()
+            ->assertSee('Schedule dot legend', false);
+
+        $application->forceFill([
+            'learning_status' => \App\Models\EnrollmentApplication::LEARNING_GRADUATED,
+        ])->save();
+
+        $this->actingAs($trainee->fresh())
+            ->get(route('trainee.dashboard'))
+            ->assertOk()
+            ->assertSee('dashboard-mobile-menu-graduate', false)
+            ->assertSee('Graduate portal')
+            ->assertSee('id="availability-title"', false)
+            ->assertSee('col-span-2 xl:col-span-1', false);
+
+        // 4. Public / Admissions / Alumni Claim / QR Verification mobile safeguards
+        $applyHtml = $this->get(route('applications.create'))
+            ->assertOk()
+            ->getContent();
+        $this->assertMatchesRegularExpression('/<header\b[^>]*>.*?<\/header>/s', $applyHtml);
+        preg_match('/<header\b[^>]*>.*?<\/header>/s', $applyHtml, $headerMatch);
+        $this->assertSame(1, substr_count($headerMatch[0] ?? '', 'Check status'), 'Public header should not duplicate Check status on applications.create.');
+
+        $this->get(route('alumni.claim.create'))
+            ->assertOk()
+            ->assertSee('<div class="hidden md:block"></div>', false);
+
+        $this->get(route('credential.verify', ['documentNumber' => 'MCARE-TEST-2026-0001']))
+            ->assertOk()
+            ->assertSee('break-all', false)
+            ->assertSee('min-h-11', false);
+    }
 }

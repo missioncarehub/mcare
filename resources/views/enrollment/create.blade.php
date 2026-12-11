@@ -57,11 +57,11 @@
                 min-height: 2.75rem;
                 border-radius: 2px !important;
                 padding: 0.7rem 0.875rem;
-                font-size: 0.875rem;
+                font-size: 1rem;
             }
 
             .enrollment-page .enrollment-password-field input {
-                padding-right: 2.75rem;
+                padding-right: 3.1rem;
             }
 
             .enrollment-upload-zone {
@@ -397,7 +397,7 @@
                         <p class="text-sm font-bold uppercase text-purple-600">Learner profile</p>
                         <h2 class="mt-2 text-2xl font-bold text-slate-900">Name and contact details</h2>
                     </div>
-                    <div class="enrollment-fields mt-6 grid grid-cols-1 gap-5 md:grid-cols-4">
+                    <div class="enrollment-fields mt-6 grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-4">
                         <div>
                             <label for="last_name" class="mb-2 block text-sm font-semibold text-slate-800">Last name</label>
                             <input id="last_name" name="last_name" type="text" autocomplete="section-applicant family-name" value="{{ old('last_name', $application->last_name ?? $googleIdentity['last_name'] ?: ($unlockedAdmission?->last_name ?? '')) }}" required class="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm outline-none focus:border-purple-300 focus:bg-white focus:ring-4 focus:ring-purple-100">
@@ -437,7 +437,7 @@
                         <h2 class="mt-2 text-2xl font-bold text-slate-900">Address information</h2>
                         <p class="mt-2 text-sm leading-6 text-slate-500">Choose region first. Province, city/municipality, and barangay then load from the official geographic list.</p>
                     </div>
-                    <div class="enrollment-fields mt-6 grid grid-cols-1 gap-5 md:grid-cols-6">
+                    <div class="enrollment-fields mt-6 grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-6">
                         <div>
                             <label for="region" class="mb-2 block text-sm font-semibold text-slate-800">Region</label>
                             <select id="region" name="region" autocomplete="off" required data-address-field="region" class="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm outline-none focus:border-purple-300 focus:bg-white focus:ring-4 focus:ring-purple-100">
@@ -477,7 +477,7 @@
                             <input id="zip_code" name="zip_code" type="text" inputmode="numeric" autocomplete="section-address postal-code" value="{{ old('zip_code', $application->zip_code ?? '') }}" required data-address-field="zip_code" class="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm outline-none focus:border-purple-300 focus:bg-white focus:ring-4 focus:ring-purple-100">
                             @error('zip_code') <p class="mt-2 text-sm font-semibold text-red-600">{{ $message }}</p> @enderror
                         </div>
-                        <p id="address-lookup-status" class="md:col-span-6 text-sm font-semibold text-slate-500" role="status" aria-live="polite" data-address-lookup-status></p>
+                        <p id="address-lookup-status" class="md:col-span-2 lg:col-span-6 text-sm font-semibold text-slate-500" role="status" aria-live="polite" data-address-lookup-status></p>
                     </div>
                 </div>
 
@@ -486,7 +486,7 @@
                         <p class="text-sm font-bold uppercase text-purple-600">Personal information</p>
                         <h2 class="mt-2 text-2xl font-bold text-slate-900">Birth, status, and employment</h2>
                     </div>
-                    <div class="enrollment-fields mt-6 grid grid-cols-1 gap-5 md:grid-cols-4">
+                    <div class="enrollment-fields mt-6 grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-4">
                         <div>
                             <label for="gender" class="mb-2 block text-sm font-semibold text-slate-800">Sex</label>
                             <select id="gender" name="gender" autocomplete="section-applicant sex" required class="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm outline-none focus:border-purple-300 focus:bg-white focus:ring-4 focus:ring-purple-100">
@@ -621,7 +621,7 @@
                         <p class="text-sm font-bold uppercase text-purple-600">TESDA classification</p>
                         <h2 class="mt-2 text-2xl font-bold text-slate-900">Optional classification details</h2>
                     </div>
-                    <div class="enrollment-fields mt-6 grid grid-cols-1 gap-5 md:grid-cols-4">
+                    <div class="enrollment-fields mt-6 grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-4">
                         <div>
                             <label for="classification" class="mb-2 block text-sm font-semibold text-slate-800">Client classification</label>
                             <select id="classification" name="classification" class="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm outline-none focus:border-purple-300 focus:bg-white focus:ring-4 focus:ring-purple-100">
@@ -712,28 +712,33 @@
                             <div class="enrollment-upload-card">
                                 <label for="{{ $field }}" class="block text-sm font-bold text-slate-900">{{ $details['label'] }}</label>
                                 <p class="mt-1 text-xs leading-5 text-slate-500">{{ $details['description'] }}</p>
-                                <div data-upload-zone class="enrollment-upload-zone relative mt-4 rounded-2xl border-2 border-dashed border-purple-200 bg-white px-5 py-7 text-center transition hover:border-purple-400 hover:bg-purple-50/50">
-                                    <input id="{{ $field }}" name="{{ $field }}" type="file" accept="{{ $details['accept'] }}" @required(! $details['has_file']) class="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0">
-                                    <div class="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-purple-50 text-purple-600">
-                                        <svg viewBox="0 0 24 24" fill="none" class="h-6 w-6" aria-hidden="true">
-                                            <path d="M12 16V4m0 0L8 8m4-4 4 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                                            <path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-                                        </svg>
+                                <div data-upload-zone class="enrollment-upload-zone mt-4 rounded-2xl border-2 border-dashed border-purple-200 bg-white p-4 sm:px-5 sm:py-6 text-center transition hover:border-purple-400 hover:bg-purple-50/50">
+                                    <div class="relative py-2">
+                                        <input id="{{ $field }}" name="{{ $field }}" type="file" accept="{{ $details['accept'] }}" @required(! $details['has_file']) class="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0">
+                                        <div class="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-purple-50 text-purple-600">
+                                            <svg viewBox="0 0 24 24" fill="none" class="h-6 w-6" aria-hidden="true">
+                                                <path d="M12 16V4m0 0L8 8m4-4 4 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                                                <path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                                            </svg>
+                                        </div>
+                                        <p class="mt-3 text-sm font-bold text-purple-700">Click to upload or drag and drop</p>
+                                        <p data-upload-name class="mt-1 break-all text-xs font-semibold text-slate-500">
+                                            @if ($details['draft'])
+                                                Preserved: {{ data_get($details['draft'], 'name', 'uploaded file') }}. Upload a new file to replace it.
+                                            @elseif ($details['path'])
+                                                Previously uploaded. Upload a new file to replace it.
+                                            @else
+                                                No file selected
+                                            @endif
+                                        </p>
                                     </div>
-                                    <p class="mt-3 text-sm font-bold text-purple-700">Click to upload or drag and drop</p>
-                                    <p data-upload-name class="mt-1 text-xs font-semibold text-slate-500">
-                                        @if ($details['draft'])
-                                            Preserved: {{ data_get($details['draft'], 'name', 'uploaded file') }}. Upload a new file to replace it.
-                                        @elseif ($details['path'])
-                                            Previously uploaded. Upload a new file to replace it.
-                                        @else
-                                            No file selected
-                                        @endif
-                                    </p>
                                     <div data-upload-preview class="mt-4 hidden overflow-hidden rounded-xl border border-slate-200 bg-slate-50 p-2 text-left"></div>
                                     @if ($details['draft'])
                                         <div data-draft-preview class="mt-4 overflow-hidden rounded-xl border border-emerald-200 bg-emerald-50/40 p-2 text-left">
-                                            <p class="mb-2 text-[11px] font-black uppercase tracking-wide text-emerald-700">Preserved upload preview</p>
+                                            <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+                                                <p class="text-[11px] font-black uppercase tracking-wide text-emerald-700">Preserved upload preview</p>
+                                                <a href="{{ route('enrollment.drafts.content', ['field' => $field]) }}" target="_blank" rel="noopener" class="text-xs font-bold text-purple-700 underline">Open file</a>
+                                            </div>
                                             @if (str_starts_with((string) data_get($details['draft'], 'mime'), 'image/'))
                                                 <img src="{{ route('enrollment.drafts.content', ['field' => $field]) }}" alt="{{ $details['label'] }} preview" class="max-h-52 w-full rounded-lg object-contain" loading="lazy">
                                             @elseif (data_get($details['draft'], 'mime') === 'application/pdf')
@@ -777,13 +782,13 @@
                                 <p class="text-sm font-bold uppercase text-purple-600">E-signature method</p>
                                 <p class="mt-1 text-sm leading-6 text-slate-500">Draw directly on the pad or upload a clear signature image.</p>
                             </div>
-                            <div class="enrollment-signature-switch flex rounded-full border border-purple-100 bg-purple-50 p-1">
-                                <label class="cursor-pointer rounded-full px-4 py-2 text-sm font-bold text-slate-700">
-                                    <input type="radio" name="signature_type" value="draw" class="mr-1" @checked(old('signature_type', $application->signature_type ?? 'draw') === 'draw')>
+                            <div class="enrollment-signature-switch flex w-full sm:w-auto rounded-full border border-purple-200 bg-purple-50 p-1">
+                                <label class="flex-1 sm:flex-none text-center cursor-pointer rounded-full px-4 py-2 text-sm font-bold text-slate-700 transition has-[:checked]:bg-purple-700 has-[:checked]:text-white">
+                                    <input type="radio" name="signature_type" value="draw" class="sr-only" @checked(old('signature_type', $application->signature_type ?? 'draw') === 'draw')>
                                     Draw
                                 </label>
-                                <label class="cursor-pointer rounded-full px-4 py-2 text-sm font-bold text-slate-700">
-                                    <input type="radio" name="signature_type" value="upload" class="mr-1" @checked(old('signature_type', $application->signature_type ?? 'draw') === 'upload')>
+                                <label class="flex-1 sm:flex-none text-center cursor-pointer rounded-full px-4 py-2 text-sm font-bold text-slate-700 transition has-[:checked]:bg-purple-700 has-[:checked]:text-white">
+                                    <input type="radio" name="signature_type" value="upload" class="sr-only" @checked(old('signature_type', $application->signature_type ?? 'draw') === 'upload')>
                                     Upload
                                 </label>
                             </div>
@@ -804,24 +809,26 @@
                         </div>
 
                         <div id="upload-signature-panel" class="mt-5 hidden">
-                            <div data-upload-zone class="relative rounded-2xl border-2 border-dashed border-purple-200 bg-slate-50 px-5 py-7 text-center transition hover:border-purple-400 hover:bg-purple-50/50">
-                                <input id="signature_upload" name="signature_upload" type="file" accept=".jpg,.jpeg,.png" class="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0">
-                                <div class="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-purple-50 text-purple-600">
-                                    <svg viewBox="0 0 24 24" fill="none" class="h-6 w-6" aria-hidden="true">
-                                        <path d="M12 16V4m0 0L8 8m4-4 4 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                                        <path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-                                    </svg>
+                            <div data-upload-zone class="rounded-2xl border-2 border-dashed border-purple-200 bg-slate-50 p-4 sm:px-5 sm:py-6 text-center transition hover:border-purple-400 hover:bg-purple-50/50">
+                                <div class="relative py-2">
+                                    <input id="signature_upload" name="signature_upload" type="file" accept=".jpg,.jpeg,.png" class="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0">
+                                    <div class="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-purple-50 text-purple-600">
+                                        <svg viewBox="0 0 24 24" fill="none" class="h-6 w-6" aria-hidden="true">
+                                            <path d="M12 16V4m0 0L8 8m4-4 4 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                                            <path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                                        </svg>
+                                    </div>
+                                    <p class="mt-3 text-sm font-bold text-purple-700">Click to upload signature</p>
+                                    <p data-upload-name class="mt-1 break-all text-xs font-semibold text-slate-500">
+                                        @if (data_get($draftUploads, 'signature_upload'))
+                                            Preserved: {{ data_get($draftUploads, 'signature_upload.name', 'signature image') }}. Upload a new image to replace it.
+                                        @elseif ($application->signature_path ?? null)
+                                            Previously uploaded/saved. Upload a new image to replace it.
+                                        @else
+                                            No file selected
+                                        @endif
+                                    </p>
                                 </div>
-                                <p class="mt-3 text-sm font-bold text-purple-700">Click to upload signature</p>
-                                <p data-upload-name class="mt-1 text-xs font-semibold text-slate-500">
-                                    @if (data_get($draftUploads, 'signature_upload'))
-                                        Preserved: {{ data_get($draftUploads, 'signature_upload.name', 'signature image') }}. Upload a new image to replace it.
-                                    @elseif ($application->signature_path ?? null)
-                                        Previously uploaded/saved. Upload a new image to replace it.
-                                    @else
-                                        No file selected
-                                    @endif
-                                </p>
                                 <div data-upload-preview class="mt-4 hidden overflow-hidden rounded-xl border border-slate-200 bg-slate-50 p-2 text-left"></div>
                                 @if (data_get($draftUploads, 'signature_upload'))
                                     <div data-draft-preview class="mt-4 overflow-hidden rounded-xl border border-emerald-200 bg-emerald-50/40 p-2 text-left">
@@ -1120,6 +1127,14 @@
                     preview.appendChild(heading);
 
                     if (file.type === 'application/pdf') {
+                        const openLink = document.createElement('a');
+                        openLink.className = 'mb-2 inline-flex text-xs font-bold text-purple-700 underline';
+                        openLink.href = objectUrl;
+                        openLink.target = '_blank';
+                        openLink.rel = 'noopener';
+                        openLink.textContent = `Open ${file.name} in new tab`;
+                        preview.appendChild(openLink);
+
                         const frame = document.createElement('iframe');
                         frame.className = 'h-56 w-full rounded-lg bg-white';
                         frame.title = `${file.name} preview`;
@@ -1187,10 +1202,19 @@
 
             const context = canvas.getContext('2d');
             let drawing = false;
+            let lastCanvasWidth = 0;
 
-            function resizeCanvas() {
-                const image = signatureDrawn ? canvas.toDataURL('image/png') : null;
+            function resizeCanvas(force = false) {
                 const rect = canvas.getBoundingClientRect();
+                if (rect.width < 10 || rect.height < 10) return;
+                if (!force && lastCanvasWidth > 0 && Math.abs(rect.width - lastCanvasWidth) <= 2) {
+                    return;
+                }
+                lastCanvasWidth = rect.width;
+
+                const image = signatureDrawn && signatureData.value.startsWith('data:image/png;base64,')
+                    ? signatureData.value
+                    : (signatureDrawn ? canvas.toDataURL('image/png') : null);
                 const ratio = window.devicePixelRatio || 1;
 
                 canvas.width = Math.max(Math.floor(rect.width * ratio), 1);
@@ -1219,6 +1243,9 @@
 
             function startDrawing(event) {
                 event.preventDefault();
+                if (typeof canvas.setPointerCapture === 'function' && event.pointerId != null) {
+                    try { canvas.setPointerCapture(event.pointerId); } catch {}
+                }
                 drawing = true;
                 const point = pointFromEvent(event);
                 context.beginPath();
@@ -1250,6 +1277,9 @@
                 const mode = document.querySelector('input[name="signature_type"]:checked')?.value || 'draw';
                 drawPanel?.classList.toggle('hidden', mode !== 'draw');
                 uploadPanel?.classList.toggle('hidden', mode !== 'upload');
+                if (mode === 'draw') {
+                    window.requestAnimationFrame(() => resizeCanvas(true));
+                }
             }
 
             function restoreSignature(data) {
@@ -1258,7 +1288,9 @@
                 const restored = new Image();
                 restored.onload = () => {
                     const rect = canvas.getBoundingClientRect();
-                    context.drawImage(restored, 0, 0, rect.width, rect.height);
+                    if (rect.width >= 10 && rect.height >= 10) {
+                        context.drawImage(restored, 0, 0, rect.width, rect.height);
+                    }
                     signatureDrawn = true;
                     signatureData.value = data;
                     if (status) status.textContent = 'Signature restored. Draw again to replace it.';
@@ -1269,6 +1301,7 @@
             canvas.addEventListener('pointerdown', startDrawing);
             canvas.addEventListener('pointermove', draw);
             canvas.addEventListener('pointerup', stopDrawing);
+            canvas.addEventListener('pointercancel', stopDrawing);
             canvas.addEventListener('pointerleave', stopDrawing);
             clearButton?.addEventListener('click', () => {
                 context.clearRect(0, 0, canvas.width, canvas.height);
@@ -1281,9 +1314,9 @@
                 }
             });
             radios.forEach((radio) => radio.addEventListener('change', syncSignatureMode));
-            window.addEventListener('resize', resizeCanvas);
+            window.addEventListener('resize', () => resizeCanvas(false));
 
-            resizeCanvas();
+            resizeCanvas(true);
             // A failed validation redirects back to this page. Restore the
             // serialized canvas from flashed old input so the applicant does
             // not have to sign a second time.

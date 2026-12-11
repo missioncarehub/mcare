@@ -143,13 +143,12 @@
                                 </div>
                             </div>
 
-                            <label class="auth-remember-row">
-                                <input name="remember" type="checkbox" value="1">
-                                <span>Remember me</span>
-                            </label>
-
-                            <div class="auth-secondary-links auth-secondary-links-single">
-                                <a href="{{ route('password.request') }}">Forgot password?</a>
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <label class="auth-remember-row">
+                                    <input name="remember" type="checkbox" value="1">
+                                    <span>Remember me</span>
+                                </label>
+                                <a href="{{ route('password.request') }}" class="inline-flex min-h-[36px] items-center text-sm font-bold text-[#632b94] hover:underline">Forgot password?</a>
                             </div>
 
                             <button type="submit" class="auth-primary-button disabled:cursor-not-allowed disabled:opacity-80" data-login-submit>
@@ -215,7 +214,7 @@
                 if (!submit || !label) return;
                 submit.disabled = true;
                 submit.setAttribute('aria-busy', 'true');
-                label.textContent = 'signing in';
+                label.textContent = 'Signing in…';
             });
 
             window.addEventListener('pageshow', resetSubmit);

@@ -19,10 +19,10 @@
     @endif
     <div class="grid gap-5 lg:grid-cols-2">
         @forelse ($batches as $batch)
-            <article class="border border-stone-200 bg-white p-6">
-                <div class="flex items-start justify-between gap-4">
-                    <div><h2 class="text-xl font-bold text-stone-950">{{ $batch->name }} {{ $batch->year }}</h2><p class="mt-1 text-sm text-stone-600">{{ $batch->trainingStateLabel() }}</p></div>
-                    <div class="flex flex-wrap justify-end gap-2">
+            <article class="border border-stone-200 bg-white p-4 sm:p-6">
+                <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+                    <div class="min-w-0"><h2 class="text-xl font-bold text-stone-950">{{ $batch->name }} {{ $batch->year }}</h2><p class="mt-1 text-sm text-stone-600">{{ $batch->trainingStateLabel() }}</p></div>
+                    <div class="flex flex-wrap sm:justify-end gap-2">
                         <span class="px-3 py-1 text-xs font-bold {{ $batch->is_active ? 'bg-emerald-50 text-emerald-800' : 'bg-stone-100 text-stone-600' }}">{{ $batch->is_active ? 'Active' : 'Inactive' }}</span>
                         @if($assignedBatch?->id === $batch->id)
                             <span class="px-3 py-1 text-xs font-bold bg-violet-100 text-violet-800">Assigned to you</span>

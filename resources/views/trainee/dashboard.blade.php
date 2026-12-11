@@ -119,12 +119,12 @@
                         && ! ($module->submodules()->where('is_required', true)->exists());
                 @endphp
                 <article class="dashboard-card p-5{{ $isLocked ? ' opacity-75' : '' }}">
-                    <div class="flex items-start justify-between gap-3">
-                        <div class="min-w-0">
+                    <div class="flex flex-wrap items-start justify-between gap-2.5 sm:flex-nowrap sm:gap-3">
+                        <div class="min-w-0 flex-1">
                             <p class="text-xs font-black uppercase tracking-wide text-purple-600">{{ $module->batch ? $module->batch->name.' '.$module->batch->year : 'General module' }}</p>
-                            <h3 class="mt-2 font-display text-xl font-black leading-tight text-slate-900">{{ $module->title }}</h3>
+                            <h3 class="mt-1.5 font-display text-lg sm:text-xl font-black leading-tight text-slate-900 break-words">{{ $module->title }}</h3>
                         </div>
-                        <span class="dashboard-pill {{ $isLocked ? 'bg-rose-50 text-rose-700 ring-rose-100' : ($moduleProgress?->status === 'completed' ? 'bg-emerald-50 text-emerald-700 ring-emerald-100' : ($moduleProgress ? 'bg-amber-50 text-amber-700 ring-amber-100' : 'bg-slate-50 text-slate-600 ring-slate-100')) }}">{{ $isLocked ? 'Locked' : ($moduleProgress ? str($moduleProgress->status)->headline() : 'Not started') }}</span>
+                        <span class="dashboard-pill shrink-0 {{ $isLocked ? 'bg-rose-50 text-rose-700 ring-rose-100' : ($moduleProgress?->status === 'completed' ? 'bg-emerald-50 text-emerald-700 ring-emerald-100' : ($moduleProgress ? 'bg-amber-50 text-amber-700 ring-amber-100' : 'bg-slate-50 text-slate-600 ring-slate-100')) }}">{{ $isLocked ? 'Locked' : ($moduleProgress ? str($moduleProgress->status)->headline() : 'Not started') }}</span>
                     </div>
                     <p class="mt-3 line-clamp-3 text-sm leading-6 text-slate-500">{{ $module->description }}</p>
                     <div class="mt-3 flex items-center gap-2 text-xs font-semibold text-slate-500">
@@ -191,18 +191,18 @@
             <p class="dashboard-section-kicker">My schedule</p>
             <h2 class="dashboard-section-title">Class details</h2>
             <div class="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                <div class="rounded-2xl bg-slate-50 p-5">
+                <div class="rounded-2xl bg-slate-50 p-4 sm:p-5">
                     <p class="text-xs font-black uppercase tracking-wide text-slate-500">Preferred class</p>
-                    <p class="mt-2 font-display text-2xl font-black text-slate-900">{{ $application->schedule_preference }}</p>
+                    <p class="mt-2 font-display text-xl sm:text-2xl font-black text-slate-900">{{ $application->schedule_preference }}</p>
                 </div>
-                <div class="rounded-2xl bg-slate-50 p-5 md:col-span-2">
+                <div class="rounded-2xl bg-slate-50 p-4 sm:p-5 xl:col-span-2">
                     <p class="text-xs font-black uppercase tracking-wide text-slate-500">Schedule</p>
-                    <p class="mt-2 font-display text-2xl font-black text-slate-900">{{ $scheduleLabel }}</p>
+                    <p class="mt-2 font-display text-xl sm:text-2xl font-black text-slate-900">{{ $scheduleLabel }}</p>
                     <p class="mt-2 text-sm text-slate-500">{{ $roomLabel }}</p>
                 </div>
-                <div class="rounded-2xl bg-purple-50 p-5 ring-1 ring-purple-100 md:col-span-3">
+                <div class="rounded-2xl bg-purple-50 p-4 sm:p-5 ring-1 ring-purple-100 sm:col-span-2 xl:col-span-3">
                     <p class="text-xs font-black uppercase tracking-wide text-purple-700">Enrollment/payment deadline</p>
-                    <p class="mt-2 font-display text-2xl font-black text-slate-900">{{ $deadline?->format('M d, Y g:i A') ?? 'Deadline TBA' }}</p>
+                    <p class="mt-2 font-display text-xl sm:text-2xl font-black text-slate-900">{{ $deadline?->format('M d, Y g:i A') ?? 'Deadline TBA' }}</p>
                 </div>
             </div>
         </section>
