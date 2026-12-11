@@ -17,26 +17,167 @@ const bufferLooksLikePdf = (data) => {
     return prefix.includes('%PDF');
 };
 
-const loadPdfDocument = async (url) => {
+const SOA_PDF_CACHE_NAME = 'mcare-soa-v1';
+const SOA_MEMORY_CACHE_MAX = 20;
+const SOA_STORAGE_CACHE_MAX = 15;
+const soaMemoryCache = new Map();
+
+const normalizeSoaBaseKey = (rawUrl) => {
+    try {
+        const parsed = new URL(rawUrl, window.location.origin);
+        parsed.searchParams.delete('v');
+        parsed.searchParams.delete('t');
+        return parsed.pathname + parsed.search;
+    } catch {
+        return String(rawUrl || '');
+    }
+};
+
+const clearAllSoaCaches = () => {
+    soaMemoryCache.clear();
+    if ('caches' in window) {
+        window.caches.delete(SOA_PDF_CACHE_NAME).catch(() => {});
+    }
+};
+
+const readCachedSoaBytes = async (requestUrl) => {
+    if (soaMemoryCache.has(requestUrl)) {
+        const cached = soaMemoryCache.get(requestUrl);
+        return cached ? cached.slice(0) : null;
+    }
+    if (!('caches' in window)) return null;
+    try {
+        const cache = await window.caches.open(SOA_PDF_CACHE_NAME);
+        const match = await cache.match(requestUrl);
+        if (!match || !match.ok) return null;
+        const buf = await match.arrayBuffer();
+        if (buf.byteLength <= 4 || !bufferLooksLikePdf(buf)) {
+            await cache.delete(requestUrl);
+            return null;
+        }
+        rememberSoaMemoryBytes(requestUrl, buf);
+        return buf.slice(0);
+    } catch {
+        return null;
+    }
+};
+
+const rememberSoaMemoryBytes = (requestUrl, buffer) => {
+    const baseKey = normalizeSoaBaseKey(requestUrl);
+    for (const existingKey of [...soaMemoryCache.keys()]) {
+        if (existingKey !== requestUrl && normalizeSoaBaseKey(existingKey) === baseKey) {
+            soaMemoryCache.delete(existingKey);
+        }
+    }
+    soaMemoryCache.set(requestUrl, buffer.slice(0));
+    while (soaMemoryCache.size > SOA_MEMORY_CACHE_MAX) {
+        const oldest = soaMemoryCache.keys().next().value;
+        soaMemoryCache.delete(oldest);
+    }
+};
+
+const storeCachedSoaBytes = async (requestUrl, buffer) => {
+    rememberSoaMemoryBytes(requestUrl, buffer);
+    if (!('caches' in window)) return;
+    try {
+        const cache = await window.caches.open(SOA_PDF_CACHE_NAME);
+        const baseKey = normalizeSoaBaseKey(requestUrl);
+        const existingKeys = await cache.keys();
+        for (const req of existingKeys) {
+            if (req.url !== requestUrl && normalizeSoaBaseKey(req.url) === baseKey) {
+                await cache.delete(req);
+            }
+        }
+        await cache.put(
+            requestUrl,
+            new Response(buffer.slice(0), {
+                status: 200,
+                headers: { 'Content-Type': 'application/pdf' },
+            })
+        );
+        const updatedKeys = await cache.keys();
+        if (updatedKeys.length > SOA_STORAGE_CACHE_MAX) {
+            for (const extra of updatedKeys.slice(0, updatedKeys.length - SOA_STORAGE_CACHE_MAX)) {
+                await cache.delete(extra);
+            }
+        }
+    } catch {
+        // Storage quota or private mode; in-memory cache still speeds up repeat opens
+    }
+};
+
+const evictSoaBaseCache = async (rawUrl) => {
+    const baseKey = normalizeSoaBaseKey(rawUrl);
+    for (const key of [...soaMemoryCache.keys()]) {
+        if (normalizeSoaBaseKey(key) === baseKey) {
+            soaMemoryCache.delete(key);
+        }
+    }
+    if (!('caches' in window)) return;
+    try {
+        const cache = await window.caches.open(SOA_PDF_CACHE_NAME);
+        const keys = await cache.keys();
+        for (const req of keys) {
+            if (normalizeSoaBaseKey(req.url) === baseKey) {
+                await cache.delete(req);
+            }
+        }
+    } catch {
+        // Ignore CacheStorage errors
+    }
+};
+
+// Clear private SOA PDF cache on unauthenticated pages or when signing out on shared devices
+const wipeSoaCacheIfUnauthenticated = () => {
+    if (!document.body?.dataset?.dashboardRole) {
+        clearAllSoaCaches();
+    }
+};
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', wipeSoaCacheIfUnauthenticated, { once: true });
+} else {
+    wipeSoaCacheIfUnauthenticated();
+}
+document.addEventListener('submit', (event) => {
+    const form = event.target;
+    if (form instanceof HTMLFormElement && /\/logout\/?$/i.test(form.action || '')) {
+        clearAllSoaCaches();
+    }
+});
+
+const loadPdfDocument = async (url, options = {}) => {
     await configurePdfWorker();
+    const useSoaCache = Boolean(options.useSoaCache);
+    const forceRefresh = Boolean(options.forceRefresh);
 
-    const response = await fetch(url, {
-        credentials: 'same-origin',
-        headers: { Accept: 'application/pdf,*/*' },
-    });
-
-    if (!response.ok) {
-        const error = new Error(`pdf-http-${response.status}`);
-        error.status = response.status;
-        throw error;
+    let data = null;
+    if (useSoaCache && !forceRefresh) {
+        data = await readCachedSoaBytes(url);
     }
 
-    const data = await response.arrayBuffer();
-    if (data.byteLength <= 4 || !bufferLooksLikePdf(data)) {
-        const error = new Error('pdf-invalid-body');
-        error.contentType = response.headers.get('content-type') || 'unknown';
-        error.byteLength = data.byteLength;
-        throw error;
+    if (!data) {
+        const response = await fetch(url, {
+            credentials: 'same-origin',
+            headers: { Accept: 'application/pdf,*/*' },
+        });
+
+        if (!response.ok) {
+            const error = new Error(`pdf-http-${response.status}`);
+            error.status = response.status;
+            throw error;
+        }
+
+        data = await response.arrayBuffer();
+        if (data.byteLength <= 4 || !bufferLooksLikePdf(data)) {
+            const error = new Error('pdf-invalid-body');
+            error.contentType = response.headers.get('content-type') || 'unknown';
+            error.byteLength = data.byteLength;
+            throw error;
+        }
+
+        if (useSoaCache) {
+            storeCachedSoaBytes(url, data).catch(() => {});
+        }
     }
 
     try {
@@ -791,7 +932,14 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             }
 
-            loadPdfDocument(buildRequestUrl(force)).then((pdf) => {
+            const hasRevision = Boolean(container.dataset.pdfRevision);
+            const requestUrl = buildRequestUrl(force && !hasRevision);
+            const useSoaCache = isSoaViewer && hasRevision;
+            if (force && isSoaViewer) {
+                evictSoaBaseCache(url).catch(() => {});
+            }
+
+            loadPdfDocument(requestUrl, { useSoaCache, forceRefresh: force }).then((pdf) => {
                 pdfDoc = pdf;
                 hasLoaded = true;
                 isLoading = false;

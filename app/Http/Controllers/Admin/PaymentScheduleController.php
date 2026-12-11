@@ -745,7 +745,7 @@ class PaymentScheduleController extends Controller
         $batchId = $filters['batch_id'] ?? null;
 
         $query = EnrollmentApplication::query()
-            ->with(['batch.program', 'trainingProgram', 'user', 'paymentTransactions' => fn ($q) => $q->orderBy('paid_at')->orderBy('created_at')])
+            ->with(['batch'])
             ->whereNotNull('payment_method')
             ->where('payment_status', '!=', EnrollmentApplication::PAYMENT_NOT_SELECTED)
             ->latest('payment_selected_at');
@@ -835,6 +835,12 @@ class PaymentScheduleController extends Controller
                 ->find($selectedApplicationId);
         } elseif ($enrollees->isNotEmpty()) {
             $activeApplication = $enrollees->first();
+            $activeApplication->loadMissing([
+                'batch.program',
+                'trainingProgram',
+                'user',
+                'paymentTransactions' => fn ($q) => $q->orderBy('paid_at')->orderBy('created_at'),
+            ]);
         }
 
         $batchesQuery = TrainingBatch::query()->orderByDesc('year')->orderBy('name');
@@ -846,6 +852,10 @@ class PaymentScheduleController extends Controller
             ? PublicSiteSetting::current()
             : new PublicSiteSetting(PublicSiteSetting::defaultAttributes());
 
+        $soaRevision = $activeApplication
+            ? app(StatementOfAccountPdfService::class)->revisionDigest($activeApplication)
+            : '';
+
         return view('admin.payment-schedules.soa', [
             'programs' => TrainingProgram::query()->orderBy('name')->get(),
             'batches' => $batchesQuery->get(),
@@ -854,6 +864,7 @@ class PaymentScheduleController extends Controller
             'enrollees' => $enrollees,
             'allDropdownEnrollees' => $allDropdownEnrollees,
             'activeApplication' => $activeApplication,
+            'soaRevision' => $soaRevision,
             'totalSoaCount' => EnrollmentApplication::query()
                 ->whereNotNull('payment_method')
                 ->where('payment_status', '!=', EnrollmentApplication::PAYMENT_NOT_SELECTED)
@@ -953,6 +964,7 @@ class PaymentScheduleController extends Controller
                 'owwa_deduction' => $owwaDeduction,
                 'net_amount_due' => $enrollmentApplication->netAmountDue(),
                 'remaining_balance' => $enrollmentApplication->remainingBalance(),
+                'revision' => app(StatementOfAccountPdfService::class)->revisionDigest($enrollmentApplication),
             ]);
         }
 
@@ -1037,7 +1049,7 @@ class PaymentScheduleController extends Controller
         EnrollmentApplication $enrollmentApplication,
         StatementOfAccountPdfService $soaService,
     ): Response {
-        return $soaService->inlineResponse($enrollmentApplication);
+        return $soaService->inlineResponse($enrollmentApplication, $request);
     }
 
     public function downloadStatementOfAccount(
@@ -1045,7 +1057,7 @@ class PaymentScheduleController extends Controller
         EnrollmentApplication $enrollmentApplication,
         StatementOfAccountPdfService $soaService,
     ): Response {
-        return $soaService->downloadResponse($enrollmentApplication);
+        return $soaService->downloadResponse($enrollmentApplication, $request);
     }
 
     private function redirectToLedger(Request $request): RedirectResponse

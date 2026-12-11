@@ -777,6 +777,28 @@ class DocumentStudioController extends Controller
             report($exception);
 
             if (str_contains($exception->getMessage(), 'rendering process failed')
+                && $template->document_kind === DocumentTemplate::KIND_SOA
+                && $template->engine === DocumentTemplate::ENGINE_PDFME) {
+                try {
+                    $phpPdf = app(\App\Services\DocumentStudio\PhpPdfmeSoaRenderer::class)
+                        ->renderState($payload, $values, true);
+
+                    if ($previewCacheKey && $previewPayloadHash && str_starts_with($phpPdf, '%PDF-')) {
+                        Cache::store('file')->put($previewCacheKey, [
+                            'hash' => $previewPayloadHash,
+                            'pdf' => $phpPdf,
+                        ], now()->addMinutes(15));
+                    }
+
+                    return response($phpPdf, 200, $pdfHeaders([
+                        'X-MCARE-Preview-Renderer' => 'php-pdfme',
+                    ]));
+                } catch (\Throwable $phpException) {
+                    report($phpException);
+                }
+            }
+
+            if (str_contains($exception->getMessage(), 'rendering process failed')
                 && in_array($template->document_kind, [DocumentTemplate::KIND_COTC, DocumentTemplate::KIND_TOR], true)) {
                 try {
                     if (isset($enrollment)) {

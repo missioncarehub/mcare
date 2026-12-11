@@ -13,6 +13,8 @@ class OfficialBlueprintBuilder
 
     public const TOR_PRESET = 'official_mcare_tor_v1';
 
+    public const SOA_PRESET = 'official_mcare_soa_v1';
+
     public function __construct(
         private readonly AssetSecurityService $assetSecurity,
     ) {}
@@ -702,6 +704,455 @@ class OfficialBlueprintBuilder
         ];
     }
 
+    /**
+     * Build the authentic official MCARE Statement of Account layout (US Letter Portrait, 215.9 x 279.4 mm)
+     * as 100% native editable PDFme schemas matching StatementOfAccountPdfService millimeter-for-millimeter.
+     */
+    public function buildSoaState(
+        DocumentTemplate $template,
+        ?TrainingProgram $program = null,
+        ?bool $includeTraineeId = null,
+        ?bool $includeSignatories = null,
+    ): array {
+        $siteSettings = \Illuminate\Support\Facades\Schema::hasTable('public_site_settings')
+            ? \App\Models\PublicSiteSetting::current()
+            : new \App\Models\PublicSiteSetting(\App\Models\PublicSiteSetting::defaultAttributes());
+
+        $showTraineeId = $includeTraineeId ?? $siteSettings->soaShowTraineeId();
+        $showSignatories = $includeSignatories ?? $siteSettings->soaShowSignatories();
+
+        $mcareLogoPath = is_file(public_path('assets/mcare-soa-logo.png'))
+            ? public_path('assets/mcare-soa-logo.png')
+            : public_path('assets/images/logoicon.png');
+        $mcareLogo = $this->seedImageAsset($template, $mcareLogoPath, 'mcare-soa-logo.png', DocumentAsset::TYPE_LOGO);
+        $tesdaLogo = $this->seedImageAsset($template, public_path('assets/tesda-logo.png'), 'tesda-logo.png', DocumentAsset::TYPE_IMAGE);
+
+        $schemas = [];
+
+        // 1. Institutional Header with MCARE (Left) & Official TESDA Seal (Right)
+        if ($mcareLogo) {
+            $schemas[] = [
+                'name' => 'soa_mcare_logo',
+                'type' => 'image',
+                'position' => ['x' => 16.0, 'y' => 12.0],
+                'width' => 27.5,
+                'height' => 26.6,
+                'asset_id' => $mcareLogo->id,
+                'content' => route('admin.document-studio.assets.stream', $mcareLogo->id, false),
+            ];
+        }
+
+        if ($tesdaLogo) {
+            $schemas[] = [
+                'name' => 'soa_tesda_logo',
+                'type' => 'image',
+                'position' => ['x' => 173.4, 'y' => 12.0],
+                'width' => 26.5,
+                'height' => 26.5,
+                'asset_id' => $tesdaLogo->id,
+                'content' => route('admin.document-studio.assets.stream', $tesdaLogo->id, false),
+            ];
+        }
+
+        array_push(
+            $schemas,
+            [
+                'name' => 'soa_header_mission',
+                'type' => 'text',
+                'position' => ['x' => 45.0, 'y' => 17.0],
+                'width' => 56.0,
+                'height' => 7.5,
+                'fontSize' => 13.5,
+                'fontName' => 'Montserrat-Bold',
+                'fontColor' => '#4b1b5f',
+                'alignment' => 'right',
+                'verticalAlignment' => 'middle',
+                'content' => 'MISSION CARE',
+            ],
+            [
+                'name' => 'soa_header_center',
+                'type' => 'text',
+                'position' => ['x' => 102.5, 'y' => 17.0],
+                'width' => 69.0,
+                'height' => 7.5,
+                'fontSize' => 13.5,
+                'fontName' => 'Montserrat-Bold',
+                'fontColor' => '#d81b60',
+                'alignment' => 'left',
+                'verticalAlignment' => 'middle',
+                'content' => 'TRAINING CENTER',
+            ],
+            [
+                'name' => 'soa_header_address',
+                'type' => 'text',
+                'position' => ['x' => 43.5, 'y' => 26.5],
+                'width' => 129.9,
+                'height' => 5.0,
+                'fontSize' => 9.0,
+                'fontName' => 'Montserrat',
+                'fontColor' => '#373737',
+                'alignment' => 'center',
+                'verticalAlignment' => 'middle',
+                'content' => 'Zone 3, San Isidro Pob, Pili, Camarines Sur',
+            ],
+
+            // 2. Document Title
+            [
+                'name' => 'soa_document_title',
+                'type' => 'text',
+                'position' => ['x' => 16.0, 'y' => 42.5],
+                'width' => 183.9,
+                'height' => 6.5,
+                'fontSize' => 11.5,
+                'fontName' => 'Montserrat-Bold',
+                'fontColor' => '#282828',
+                'alignment' => 'center',
+                'verticalAlignment' => 'middle',
+                'content' => 'S T A T E M E N T   O F   A C C O U N T',
+            ],
+
+            // 3. Trainee & Enrollment Information Table (3 rows x 4 columns)
+            [
+                'name' => 'soa_section_info',
+                'type' => 'text',
+                'position' => ['x' => 16.0, 'y' => 51.0],
+                'width' => 183.9,
+                'height' => 5.0,
+                'fontSize' => 8.5,
+                'fontName' => 'Montserrat-Bold',
+                'fontColor' => '#4b1b5f',
+                'alignment' => 'left',
+                'verticalAlignment' => 'middle',
+                'content' => 'TRAINEE & ENROLLMENT INFORMATION',
+            ],
+            // Row 1 boxes & texts
+            $this->soaBox('soa_info_r1_c1_bg', 16.0, 56.0, 34.0, 7.5, '#f6f8fa'),
+            $this->soaBox('soa_info_r1_c2_bg', 50.0, 56.0, 66.0, 7.5, '#ffffff'),
+            $this->soaBox('soa_info_r1_c3_bg', 116.0, 56.0, 36.0, 7.5, '#f6f8fa'),
+            $this->soaBox('soa_info_r1_c4_bg', 152.0, 56.0, 47.9, 7.5, '#ffffff'),
+            $this->soaCellText('soa_lbl_full_name', 17.5, 56.0, 31.5, 7.5, 'Full Name:', 8.0, 'Montserrat-Bold', '#505050', 'left'),
+            $this->soaCellText('soa_val_trainee_name', 51.5, 56.0, 63.0, 7.5, '{{trainee_name}}', 9.0, 'Montserrat-Bold', '#141414', 'left', '{{trainee_name}}'),
+            $this->soaCellText('soa_lbl_statement_date', 117.5, 56.0, 33.5, 7.5, 'Statement Date:', 8.0, 'Montserrat-Bold', '#505050', 'left'),
+            $this->soaCellText('soa_val_statement_date', 153.5, 56.0, 45.0, 7.5, '{{statement_date}}', 8.5, 'Montserrat', '#141414', 'left', '{{statement_date}}'),
+
+            // Row 2 boxes & texts (Trainee ID No. when enabled; Enrollment No. when disabled)
+            $this->soaBox('soa_info_r2_c1_bg', 16.0, 63.5, 34.0, 7.5, '#f6f8fa'),
+            $this->soaBox('soa_info_r2_c2_bg', 50.0, 63.5, 66.0, 7.5, '#ffffff'),
+            $this->soaBox('soa_info_r2_c3_bg', 116.0, 63.5, 36.0, 7.5, '#f6f8fa'),
+            $this->soaBox('soa_info_r2_c4_bg', 152.0, 63.5, 47.9, 7.5, '#ffffff'),
+            $this->soaCellText('soa_lbl_id_number', 17.5, 63.5, 31.5, 7.5, $showTraineeId ? 'Trainee ID No.:' : 'Enrollment No.:', 8.0, 'Montserrat-Bold', '#505050', 'left'),
+            $this->soaCellText('soa_val_id_number', 51.5, 63.5, 63.0, 7.5, $showTraineeId ? '{{trainee_id_number}}' : '{{enrollment_number}}', 9.0, 'Montserrat-Bold', '#4b1b5f', 'left', $showTraineeId ? '{{trainee_id_number}}' : '{{enrollment_number}}'),
+            $this->soaCellText('soa_lbl_batch', 117.5, 63.5, 33.5, 7.5, 'Batch & Schedule:', 8.0, 'Montserrat-Bold', '#505050', 'left'),
+            $this->soaCellText('soa_val_batch', 153.5, 63.5, 45.0, 7.5, '{{batch_schedule}}', 8.5, 'Montserrat-Bold', '#141414', 'left', '{{batch_schedule}}'),
+
+            // Row 3 boxes & texts
+            $this->soaBox('soa_info_r3_c1_bg', 16.0, 71.0, 34.0, 7.5, '#f6f8fa'),
+            $this->soaBox('soa_info_r3_c2_bg', 50.0, 71.0, 149.9, 7.5, '#ffffff'),
+            $this->soaCellText('soa_lbl_qualification', 17.5, 71.0, 31.5, 7.5, 'Qualification:', 8.0, 'Montserrat-Bold', '#505050', 'left'),
+            $this->soaCellText('soa_val_qualification', 51.5, 71.0, 146.5, 7.5, '{{training_program}}', 8.5, 'Montserrat-Bold', '#141414', 'left', '{{training_program}}'),
+
+            // 4. Particulars & Assessment Breakdown
+            [
+                'name' => 'soa_section_particulars',
+                'type' => 'text',
+                'position' => ['x' => 16.0, 'y' => 82.0],
+                'width' => 183.9,
+                'height' => 5.0,
+                'fontSize' => 8.5,
+                'fontName' => 'Montserrat-Bold',
+                'fontColor' => '#4b1b5f',
+                'alignment' => 'left',
+                'verticalAlignment' => 'middle',
+                'content' => 'PARTICULARS & ASSESSMENT BREAKDOWN',
+            ],
+            $this->soaBox('soa_part_head_c1_bg', 16.0, 87.0, 128.9, 7.5, '#eef2f7'),
+            $this->soaBox('soa_part_head_c2_bg', 144.9, 87.0, 55.0, 7.5, '#eef2f7'),
+            $this->soaCellText('soa_part_head_desc', 17.5, 87.0, 125.5, 7.5, 'Particulars / Description', 8.5, 'Montserrat-Bold', '#3c3c3c', 'left'),
+            $this->soaCellText('soa_part_head_amt', 146.4, 87.0, 51.5, 7.5, 'Amount (PHP)', 8.5, 'Montserrat-Bold', '#3c3c3c', 'right'),
+
+            $this->soaBox('soa_part_r1_c1_bg', 16.0, 94.5, 128.9, 7.5, '#ffffff'),
+            $this->soaBox('soa_part_r1_c2_bg', 144.9, 94.5, 55.0, 7.5, '#ffffff'),
+            $this->soaCellText('soa_part_r1_desc', 17.5, 94.5, 125.5, 7.5, 'Tuition & Training Assessment Fee', 8.5, 'Montserrat', '#141414', 'left'),
+            $this->soaCellText('soa_part_r1_amt', 146.4, 94.5, 51.5, 7.5, '{{gross_program_fee}}', 8.5, 'Montserrat', '#141414', 'right', '{{gross_program_fee}}'),
+
+            $this->soaBox('soa_part_r2_c1_bg', 16.0, 102.0, 128.9, 7.5, '#ffffff'),
+            $this->soaBox('soa_part_r2_c2_bg', 144.9, 102.0, 55.0, 7.5, '#ffffff'),
+            $this->soaCellText('soa_part_r2_desc', 17.5, 102.0, 125.5, 7.5, 'Less: OWWA Scholarship / Subsidy Deduction', 8.5, 'Montserrat', '#10783c', 'left'),
+            $this->soaCellText('soa_part_r2_amt', 146.4, 102.0, 51.5, 7.5, '-{{total_deductions}}', 8.5, 'Montserrat', '#10783c', 'right', '{{total_deductions}}'),
+
+            $this->soaBox('soa_part_r3_c1_bg', 16.0, 109.5, 128.9, 7.5, '#f6f8fb'),
+            $this->soaBox('soa_part_r3_c2_bg', 144.9, 109.5, 55.0, 7.5, '#f6f8fb'),
+            $this->soaCellText('soa_part_r3_desc', 17.5, 109.5, 125.5, 7.5, 'Total Amount Due', 9.0, 'Montserrat-Bold', '#141414', 'left'),
+            $this->soaCellText('soa_part_r3_amt', 146.4, 109.5, 51.5, 7.5, '{{net_amount_due}}', 9.0, 'Montserrat-Bold', '#141414', 'right', '{{net_amount_due}}'),
+
+            // 5. Official Payment Record & Transaction Ledger
+            [
+                'name' => 'soa_section_ledger',
+                'type' => 'text',
+                'position' => ['x' => 16.0, 'y' => 120.5],
+                'width' => 183.9,
+                'height' => 5.0,
+                'fontSize' => 8.5,
+                'fontName' => 'Montserrat-Bold',
+                'fontColor' => '#4b1b5f',
+                'alignment' => 'left',
+                'verticalAlignment' => 'middle',
+                'content' => 'OFFICIAL PAYMENT RECORD & TRANSACTION LEDGER',
+            ],
+            [
+                'name' => 'soa_ledger',
+                'type' => 'table',
+                'binding' => '{{soa_ledger}}',
+                'content' => '[]',
+                'position' => ['x' => 16.0, 'y' => 125.5],
+                'width' => 183.9,
+                'height' => 70.2,
+                'layout_slot_height' => 70.2,
+                'showHead' => true,
+                'head' => ['Date Paid', 'OR / Invoice No.', 'Amount Paid (PHP)', 'Balance (PHP)'],
+                'headWidthPercentages' => [17.4, 28.3, 27.2, 27.1],
+                'tableStyles' => [
+                    'borderColor' => '#bec3ca',
+                    'borderWidth' => 0.25,
+                ],
+                'headStyles' => [
+                    'fontName' => 'Montserrat-Bold',
+                    'fontSize' => 8.5,
+                    'characterSpacing' => 0,
+                    'alignment' => 'center',
+                    'verticalAlignment' => 'middle',
+                    'lineHeight' => 1.15,
+                    'fontColor' => '#3c3c3c',
+                    'borderColor' => '#bec3ca',
+                    'backgroundColor' => '#eef2f7',
+                    'borderWidth' => ['top' => 0.25, 'right' => 0.25, 'bottom' => 0.25, 'left' => 0.25],
+                    'padding' => ['top' => 2.2, 'right' => 2.0, 'bottom' => 2.2, 'left' => 2.0],
+                ],
+                'bodyStyles' => [
+                    'fontName' => 'Montserrat',
+                    'fontSize' => 8.2,
+                    'characterSpacing' => 0,
+                    'alignment' => 'center',
+                    'verticalAlignment' => 'middle',
+                    'lineHeight' => 1.15,
+                    'fontColor' => '#141414',
+                    'borderColor' => '#bec3ca',
+                    'backgroundColor' => '#ffffff',
+                    'alternateBackgroundColor' => '#ffffff',
+                    'borderWidth' => ['top' => 0.25, 'right' => 0.25, 'bottom' => 0.25, 'left' => 0.25],
+                    'padding' => ['top' => 2.0, 'right' => 2.0, 'bottom' => 2.0, 'left' => 2.0],
+                ],
+                'columnStyles' => [
+                    'alignment' => [
+                        '0' => 'center',
+                        '1' => 'center',
+                        '2' => 'right',
+                        '3' => 'right',
+                    ],
+                ],
+            ],
+            // Ledger Total Bar
+            $this->soaBox('soa_total_c1_bg', 16.0, 195.7, 32.0, 7.8, '#f6f8fb'),
+            $this->soaBox('soa_total_c2_bg', 48.0, 195.7, 52.0, 7.8, '#f6f8fb'),
+            $this->soaBox('soa_total_c3_bg', 100.0, 195.7, 50.0, 7.8, '#f6f8fb'),
+            $this->soaBox('soa_total_c4_bg', 150.0, 195.7, 49.9, 7.8, '#f6f8fb'),
+            $this->soaCellText('soa_total_label', 16.0, 195.7, 32.0, 7.8, 'Total', 8.5, 'Montserrat-Bold', '#141414', 'center'),
+            $this->soaCellText('soa_total_paid_val', 101.0, 195.7, 47.0, 7.8, '{{total_paid}}', 8.5, 'Montserrat-Bold', '#10783c', 'right', '{{total_paid}}'),
+
+            // 6. Summary of Account Box
+            [
+                'name' => 'soa_section_summary',
+                'type' => 'text',
+                'position' => ['x' => 16.0, 'y' => 207.0],
+                'width' => 183.9,
+                'height' => 5.0,
+                'fontSize' => 8.5,
+                'fontName' => 'Montserrat-Bold',
+                'fontColor' => '#4b1b5f',
+                'alignment' => 'left',
+                'verticalAlignment' => 'middle',
+                'content' => 'SUMMARY OF ACCOUNT',
+            ],
+            $this->soaBox('soa_summary_box_bg', 16.0, 212.0, 183.9, 20.0, '#fcfdff', '#d2d7de'),
+            $this->soaCellText('soa_summary_line_1', 20.0, 214.5, 175.9, 5.0, '•   Total Program Fees: {{gross_program_fee}}', 8.5, 'Montserrat', '#323232', 'left', '{{gross_program_fee}}'),
+            $this->soaCellText('soa_summary_line_2', 20.0, 219.5, 175.9, 5.0, '•   Total Payments Made / Credited: {{total_paid}}', 8.5, 'Montserrat', '#323232', 'left', '{{total_paid}}'),
+            $this->soaCellText('soa_summary_line_3', 20.0, 224.5, 175.9, 5.0, '•   Outstanding Balance: {{outstanding_balance}} (as of {{statement_date}})', 8.5, 'Montserrat-Bold', '#b43c14', 'left', '{{outstanding_balance}}'),
+        );
+
+        // 7. Optional Signatories Section (matches Admin toggle slider & Editor toggle)
+        if ($showSignatories) {
+            array_push(
+                $schemas,
+                [
+                    'name' => 'soa_signatory_left_label',
+                    'type' => 'text',
+                    'position' => ['x' => 16.0, 'y' => 237.0],
+                    'width' => 82.0,
+                    'height' => 4.5,
+                    'fontSize' => 8.5,
+                    'fontName' => 'Montserrat',
+                    'fontColor' => '#505050',
+                    'alignment' => 'left',
+                    'verticalAlignment' => 'middle',
+                    'content' => 'Prepared and Certified Correct by:',
+                ],
+                [
+                    'name' => 'soa_signatory_left_line',
+                    'type' => 'line',
+                    'position' => ['x' => 16.0, 'y' => 255.0],
+                    'width' => 82.0,
+                    'height' => 0.35,
+                    'color' => '#b4b4b4',
+                    'readOnly' => true,
+                ],
+                [
+                    'name' => 'soa_signatory_left_name',
+                    'type' => 'text',
+                    'position' => ['x' => 16.0, 'y' => 257.0],
+                    'width' => 82.0,
+                    'height' => 4.5,
+                    'fontSize' => 9.5,
+                    'fontName' => 'Montserrat-Bold',
+                    'fontColor' => '#141414',
+                    'alignment' => 'left',
+                    'verticalAlignment' => 'middle',
+                    'content' => 'SALVACION A. COLLAO',
+                ],
+                [
+                    'name' => 'soa_signatory_left_role',
+                    'type' => 'text',
+                    'position' => ['x' => 16.0, 'y' => 261.5],
+                    'width' => 82.0,
+                    'height' => 4.0,
+                    'fontSize' => 8.0,
+                    'fontName' => 'Montserrat',
+                    'fontColor' => '#646464',
+                    'alignment' => 'left',
+                    'verticalAlignment' => 'middle',
+                    'content' => 'TVI Accountant',
+                ],
+                [
+                    'name' => 'soa_signatory_right_label',
+                    'type' => 'text',
+                    'position' => ['x' => 117.9, 'y' => 237.0],
+                    'width' => 82.0,
+                    'height' => 4.5,
+                    'fontSize' => 8.5,
+                    'fontName' => 'Montserrat',
+                    'fontColor' => '#505050',
+                    'alignment' => 'left',
+                    'verticalAlignment' => 'middle',
+                    'content' => 'Noted by:',
+                ],
+                [
+                    'name' => 'soa_signatory_right_line',
+                    'type' => 'line',
+                    'position' => ['x' => 117.9, 'y' => 255.0],
+                    'width' => 82.0,
+                    'height' => 0.35,
+                    'color' => '#b4b4b4',
+                    'readOnly' => true,
+                ],
+                [
+                    'name' => 'soa_signatory_right_name',
+                    'type' => 'text',
+                    'position' => ['x' => 117.9, 'y' => 257.0],
+                    'width' => 82.0,
+                    'height' => 4.5,
+                    'fontSize' => 9.5,
+                    'fontName' => 'Montserrat-Bold',
+                    'fontColor' => '#141414',
+                    'alignment' => 'left',
+                    'verticalAlignment' => 'middle',
+                    'content' => 'MARICRIS N. COLLAO',
+                ],
+                [
+                    'name' => 'soa_signatory_right_role',
+                    'type' => 'text',
+                    'position' => ['x' => 117.9, 'y' => 261.5],
+                    'width' => 82.0,
+                    'height' => 4.0,
+                    'fontSize' => 8.0,
+                    'fontName' => 'Montserrat',
+                    'fontColor' => '#646464',
+                    'alignment' => 'left',
+                    'verticalAlignment' => 'middle',
+                    'content' => 'TVI Administrator',
+                ],
+            );
+        }
+
+        return [
+            'schema_version' => '1.0',
+            'engine' => DocumentTemplate::ENGINE_PDFME,
+            'blueprint_preset' => self::SOA_PRESET,
+            'page' => [
+                'size' => 'letter',
+                'orientation' => 'portrait',
+                'width_mm' => 215.9,
+                'height_mm' => 279.4,
+            ],
+            'basePdf' => [
+                'width' => 215.9,
+                'height' => 279.4,
+                'padding' => [0, 0, 10, 0],
+            ],
+            'schemas' => [$schemas],
+        ];
+    }
+
+    private function soaBox(string $name, float $x, float $y, float $width, float $height, string $fillHex, string $borderHex = '#bec3ca'): array
+    {
+        return [
+            'name' => $name,
+            'type' => 'rectangle',
+            'position' => ['x' => $x, 'y' => $y],
+            'width' => $width,
+            'height' => $height,
+            'color' => $fillHex,
+            'backgroundColor' => $fillHex,
+            'borderColor' => $borderHex,
+            'borderWidth' => 0.25,
+            'radius' => 0,
+            'readOnly' => true,
+        ];
+    }
+
+    private function soaCellText(
+        string $name,
+        float $x,
+        float $y,
+        float $width,
+        float $height,
+        string $content,
+        float $fontSize,
+        string $fontName,
+        string $fontColor,
+        string $alignment = 'left',
+        ?string $binding = null,
+    ): array {
+        $field = [
+            'name' => $name,
+            'type' => 'text',
+            'position' => ['x' => $x, 'y' => $y],
+            'width' => $width,
+            'height' => $height,
+            'fontSize' => $fontSize,
+            'fontName' => $fontName,
+            'fontColor' => $fontColor,
+            'alignment' => $alignment,
+            'verticalAlignment' => 'middle',
+            'dynamicFontSize' => ['min' => max(5.5, round($fontSize * 0.65, 1)), 'max' => $fontSize, 'fit' => 'horizontal'],
+            'content' => $content,
+        ];
+
+        if ($binding !== null) {
+            $field['binding'] = $binding;
+        }
+
+        return $field;
+    }
+
     private function torBox(string $name, float $x, float $y, float $width, float $height, string $fillHex): array
     {
         return [
@@ -755,16 +1206,18 @@ class OfficialBlueprintBuilder
 
     private function seedImageAsset(DocumentTemplate $template, string $absolutePath, string $originalName, string $assetType): ?DocumentAsset
     {
-        $stem = pathinfo($originalName, PATHINFO_FILENAME);
-        $existing = $template->assets()
-            ->where('name', $stem)
-            ->first();
-        if ($existing) {
-            return $existing;
-        }
-
         if (! is_file($absolutePath)) {
             return null;
+        }
+
+        $stem = pathinfo($originalName, PATHINFO_FILENAME);
+        $currentHash = @hash_file('sha256', $absolutePath) ?: null;
+        $existing = $template->assets()
+            ->where('name', $stem)
+            ->latest('id')
+            ->first();
+        if ($existing && ($currentHash === null || $existing->sha256 === $currentHash)) {
+            return $existing;
         }
 
         try {
@@ -775,7 +1228,7 @@ class OfficialBlueprintBuilder
                 null,
             );
         } catch (\Throwable) {
-            return null;
+            return $existing;
         }
     }
 }

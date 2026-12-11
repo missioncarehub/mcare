@@ -192,7 +192,7 @@ class TraineeDashboardController extends Controller
                 ->with('payment_notice', 'Your Statement of Account is available after admin approval.');
         }
 
-        return $soaService->inlineResponse($application);
+        return $soaService->inlineResponse($application, $request);
     }
 
     public function downloadStatementOfAccount(
@@ -207,7 +207,7 @@ class TraineeDashboardController extends Controller
                 ->with('payment_notice', 'Your Statement of Account is available after admin approval.');
         }
 
-        return $soaService->downloadResponse($application);
+        return $soaService->downloadResponse($application, $request);
     }
 
     public function statementOfAccountRevision(

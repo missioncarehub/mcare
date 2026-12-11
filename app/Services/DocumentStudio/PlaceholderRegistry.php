@@ -18,7 +18,7 @@ class PlaceholderRegistry
     public static function definitions(): array
     {
         return [
-            'batch_schedule' => ['token' => '{{batch_schedule}}', 'label' => 'Batch and schedule', 'type' => 'text', 'applicable_kinds' => ['cotc', 'tor', 'soa', 'general'], 'sample_value' => 'Sample batch (AM CLASS)', 'description' => 'Saved record value'],
+            'batch_schedule' => ['token' => '{{batch_schedule}}', 'label' => 'Batch and schedule', 'type' => 'text', 'applicable_kinds' => ['cotc', 'tor', 'soa', 'general'], 'sample_value' => 'Batch 2 (AM CLASS)', 'description' => 'Saved record value'],
             'trainee_address' => ['token' => '{{trainee_address}}', 'label' => 'Trainee address', 'type' => 'text', 'applicable_kinds' => ['cotc', 'tor', 'soa', 'general'], 'sample_value' => 'Sample address', 'description' => 'Saved record value'],
             'last_school' => ['token' => '{{last_school}}', 'label' => 'Last school attended', 'type' => 'text', 'applicable_kinds' => ['cotc', 'tor', 'soa', 'general'], 'sample_value' => 'Sample school', 'description' => 'Saved record value'],
             'education_category' => ['token' => '{{education_category}}', 'label' => 'Education category', 'type' => 'text', 'applicable_kinds' => ['cotc', 'tor', 'soa', 'general'], 'sample_value' => 'College', 'description' => 'Saved record value'],
@@ -282,16 +282,16 @@ class PlaceholderRegistry
 
             $payload['soa_payments'] = [
                 [
-                    'date' => '2026-06-10',
+                    'date' => 'Jun 10, 2026',
                     'particulars' => 'Initial Downpayment',
-                    'or_number' => 'OR-2026-0129',
+                    'or_number' => 'OR# 0240 / Inv# 0240',
                     'amount' => 'PHP 7,500.00',
                     'status' => 'VERIFIED',
                 ],
                 [
-                    'date' => '2026-07-15',
+                    'date' => 'Jul 15, 2026',
                     'particulars' => 'Midterm Installment',
-                    'or_number' => 'OR-2026-0482',
+                    'or_number' => 'OR# 0482 / Inv# 0482',
                     'amount' => 'PHP 7,500.00',
                     'status' => 'VERIFIED',
                 ],

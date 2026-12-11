@@ -447,61 +447,9 @@ class DocumentStudioService
             );
         }
 
-        // 3. SOA Default Template
-        if (! DocumentTemplate::where('slug', 'default-soa')->exists()) {
-            $soaState = [
-                'schema_version' => '1.0',
-                'engine' => DocumentTemplate::ENGINE_PDFME,
-                'page' => [
-                    'size' => 'letter',
-                    'orientation' => 'portrait',
-                    'width_mm' => 215.9,
-                    'height_mm' => 279.4,
-                ],
-                'elements' => [
-                    [
-                        'id' => 'title',
-                        'type' => 'text',
-                        'x' => 16.0,
-                        'y' => 30.0,
-                        'width' => 183.9,
-                        'height' => 8.0,
-                        'fontSize' => 14,
-                        'fontWeight' => 'bold',
-                        'textAlign' => 'center',
-                        'binding' => 'STATEMENT OF ACCOUNT',
-                    ],
-                    [
-                        'id' => 'trainee_info',
-                        'type' => 'text',
-                        'x' => 16.0,
-                        'y' => 45.0,
-                        'width' => 183.9,
-                        'height' => 12.0,
-                        'fontSize' => 10,
-                        'binding' => 'Trainee: {{trainee_name}} | Enrollment No: {{enrollment_number}}',
-                    ],
-                    [
-                        'id' => 'soa_summary',
-                        'type' => 'text',
-                        'x' => 16.0,
-                        'y' => 60.0,
-                        'width' => 183.9,
-                        'height' => 15.0,
-                        'fontSize' => 10,
-                        'binding' => 'Total Program Fees: {{total_program_fee}} | Credited: {{total_paid}} | Balance: {{outstanding_balance}}',
-                    ],
-                    [
-                        'id' => 'payments_table',
-                        'type' => 'table',
-                        'x' => 16.0,
-                        'y' => 80.0,
-                        'width' => 183.9,
-                        'binding' => 'soa_payments',
-                    ],
-                ],
-            ];
-
+        // 3. SOA Default Template (Authentic MCARE Official SOA Layout in Native PDFme)
+        $existingDefaultSoa = DocumentTemplate::where('slug', 'default-soa')->first();
+        if (! $existingDefaultSoa) {
             $soa = DocumentTemplate::create([
                 'name' => 'Statement of Account (Default)',
                 'slug' => 'default-soa',
@@ -510,11 +458,23 @@ class DocumentStudioService
                 'is_active' => true,
                 'is_system_default' => true,
                 'draft_revision' => 1,
-                'draft_state' => $soaState,
+                'draft_state' => [
+                    'schema_version' => '1.0',
+                    'engine' => DocumentTemplate::ENGINE_PDFME,
+                    'page' => ['size' => 'letter', 'orientation' => 'portrait', 'width_mm' => 215.9, 'height_mm' => 279.4],
+                    'schemas' => [[]],
+                ],
                 'draft_updated_at' => now(),
             ]);
 
-            $this->publishVersion($soa, 'Initial system release', true);
+            $soa->update(['draft_state' => $blueprintBuilder->buildSoaState($soa)]);
+            $this->publishVersion($soa->fresh(), 'Initial system release', true);
+        } elseif ($this->shouldUpgradeBaselineTemplate($existingDefaultSoa, 'default-soa')) {
+            $this->upgradeBaselineTemplate(
+                $existingDefaultSoa,
+                $blueprintBuilder->buildSoaState($existingDefaultSoa),
+                'Official MCARE SOA layout',
+            );
         }
 
         // 4. Ensure Program-Specific Credentials (Caregiving NC II and NC III)
@@ -971,21 +931,23 @@ class DocumentStudioService
     }
 
     /**
-     * Load the authentic MCARE original COTC or TOR PDFme blueprint onto a template.
+     * Load the authentic MCARE original COTC, TOR, or SOA PDFme blueprint onto a template.
      */
     public function applyOfficialBlueprint(DocumentTemplate $template, ?User $user = null, bool $publish = false): DocumentTemplate
     {
-        if (! in_array($template->document_kind, [DocumentTemplate::KIND_COTC, DocumentTemplate::KIND_TOR], true)) {
+        if (! in_array($template->document_kind, [DocumentTemplate::KIND_COTC, DocumentTemplate::KIND_TOR, DocumentTemplate::KIND_SOA], true)) {
             throw ValidationException::withMessages([
-                'template' => 'Official MCARE paper blueprints are available for COTC and TOR templates.',
+                'template' => 'Official MCARE paper blueprints are available for COTC, TOR, and SOA templates.',
             ]);
         }
 
         $builder = app(OfficialBlueprintBuilder::class);
         $program = $template->trainingProgram;
-        $state = $template->document_kind === DocumentTemplate::KIND_COTC
-            ? $builder->buildCotcState($template, $program)
-            : $builder->buildTorState($template, $program);
+        $state = match ($template->document_kind) {
+            DocumentTemplate::KIND_COTC => $builder->buildCotcState($template, $program),
+            DocumentTemplate::KIND_TOR => $builder->buildTorState($template, $program),
+            DocumentTemplate::KIND_SOA => $builder->buildSoaState($template, $program),
+        };
 
         $template->update([
             'engine' => DocumentTemplate::ENGINE_PDFME,
@@ -1019,11 +981,14 @@ class DocumentStudioService
         }
 
         $state = $template->draft_state ?? [];
-        $expectedPreset = $template->document_kind === DocumentTemplate::KIND_COTC
-            ? OfficialBlueprintBuilder::COTC_PRESET
-            : OfficialBlueprintBuilder::TOR_PRESET;
+        $expectedPreset = match ($template->document_kind) {
+            DocumentTemplate::KIND_COTC => OfficialBlueprintBuilder::COTC_PRESET,
+            DocumentTemplate::KIND_TOR => OfficialBlueprintBuilder::TOR_PRESET,
+            DocumentTemplate::KIND_SOA => OfficialBlueprintBuilder::SOA_PRESET,
+            default => null,
+        };
 
-        if (($state['blueprint_preset'] ?? null) === $expectedPreset) {
+        if ($expectedPreset === null || ($state['blueprint_preset'] ?? null) === $expectedPreset) {
             return false;
         }
 
@@ -1078,7 +1043,18 @@ class DocumentStudioService
     /** Initial system versions describe the established institutional renderer. */
     public function isBaselineVersion(?DocumentTemplateVersion $version): bool
     {
-        return $version !== null && $version->version_number === 1 && (bool) $version->template?->is_system_default;
+        if ($version === null || ! (bool) $version->template?->is_system_default) {
+            return false;
+        }
+
+        if ($version->version_number === 1) {
+            return true;
+        }
+
+        // Untouched system-upgraded default SOA blueprints also follow live SOA site toggles
+        return $version->template?->document_kind === DocumentTemplate::KIND_SOA
+            && $version->created_by_id === null
+            && ($version->editor_state['blueprint_preset'] ?? null) === OfficialBlueprintBuilder::SOA_PRESET;
     }
 
     /**

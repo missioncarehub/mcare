@@ -337,7 +337,7 @@
                                 :url="$soaPreviewUrl"
                                 auto-media="(min-width: 768px)"
                                 :lazy="false"
-                                :revision="app(\App\Services\StatementOfAccountPdfService::class)->revisionDigest($activeApplication)"
+                                :revision="$soaRevision ?? ''"
                                 class="rounded-t-none"
                             />
                         </div>
@@ -362,7 +362,7 @@
                                 id="admin-soa-mobile-viewer"
                                 :url="$soaPreviewUrl"
                                 :lazy="true"
-                                :revision="app(\App\Services\StatementOfAccountPdfService::class)->revisionDigest($activeApplication)"
+                                :revision="$soaRevision ?? ''"
                             />
                         </div>
                     </dialog>
@@ -441,8 +441,10 @@
         document.addEventListener('DOMContentLoaded', () => {
             const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
 
-            const refreshSoaViewers = () => {
-                const revision = `rev-${Date.now()}`;
+            const refreshSoaViewers = (nextRevision = null) => {
+                const revision = typeof nextRevision === 'string' && nextRevision !== ''
+                    ? nextRevision
+                    : `rev-${Date.now()}`;
                 document.querySelectorAll('#admin-soa-desktop-viewer, #admin-soa-mobile-viewer').forEach((viewer) => {
                     viewer.dispatchEvent(new CustomEvent('pdf-viewer:refresh', { detail: { revision } }));
                 });
@@ -485,7 +487,7 @@
                             });
                         }
 
-                        refreshSoaViewers();
+                        refreshSoaViewers(data.revision || null);
                         if (typeof window.dispatchToast === 'function') {
                             window.dispatchToast('success', data.message || 'SOA display setting saved.', 4000);
                         }
@@ -602,7 +604,7 @@
                         const headerIdEl = document.getElementById('soa-header-trainee-id');
                         if (headerIdEl) headerIdEl.textContent = data.trainee_id_number;
                     }
-                    refreshSoaViewers();
+                    refreshSoaViewers(data.revision || null);
                     if (typeof window.dispatchToast === 'function') {
                         window.dispatchToast('success', data.message || 'SOA updated.', 5000);
                     }

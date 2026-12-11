@@ -671,7 +671,12 @@
         });
 
         if (revisionUrl) {
-            window.setInterval(pollRevision, 15000);
+            window.setInterval(pollRevision, 45000);
+            document.addEventListener('visibilitychange', () => {
+                if (!document.hidden) {
+                    pollRevision();
+                }
+            });
         }
     });
 </script>

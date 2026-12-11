@@ -7,18 +7,64 @@ use App\Models\PaymentTransaction;
 use App\Models\PublicSiteSetting;
 use App\Services\DocumentStudio\DocumentStudioRenderer;
 use App\Services\DocumentStudio\DocumentStudioService;
+use App\Services\DocumentStudio\PhpPdfmeSoaRenderer;
 use App\Services\DocumentStudio\PlaceholderRegistry;
 use FPDF;
+use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Symfony\Component\HttpFoundation\HeaderUtils;
 
 class StatementOfAccountPdfService
 {
+    private const CACHE_VERSION = 'soa-v2';
+
     public function generate(EnrollmentApplication $application): string
     {
-        return $this->generateOnCanvas($application);
+        return $this->generateWithCacheStatus($application)['pdf'];
+    }
+
+    /**
+     * Generate or serve the cached SOA PDF bytes keyed by the authoritative revision digest.
+     *
+     * @return array{pdf: string, revision: string, cache: 'hit'|'miss'}
+     */
+    public function generateWithCacheStatus(EnrollmentApplication $application): array
+    {
+        $revision = $this->revisionDigest($application);
+
+        if ($application->exists && $application->getKey()) {
+            $cachePath = $this->cacheFilePath((int) $application->getKey(), $revision);
+            if (is_file($cachePath)) {
+                $cachedBytes = @file_get_contents($cachePath);
+                if (is_string($cachedBytes) && str_starts_with($cachedBytes, '%PDF-')) {
+                    return [
+                        'pdf' => $cachedBytes,
+                        'revision' => $revision,
+                        'cache' => 'hit',
+                    ];
+                }
+            }
+
+            $pdfBytes = $this->generateOnCanvas($application);
+            if (str_starts_with($pdfBytes, '%PDF-')) {
+                $this->storeCachedPdf((int) $application->getKey(), $revision, $pdfBytes);
+            }
+
+            return [
+                'pdf' => $pdfBytes,
+                'revision' => $revision,
+                'cache' => 'miss',
+            ];
+        }
+
+        return [
+            'pdf' => $this->generateOnCanvas($application),
+            'revision' => $revision,
+            'cache' => 'miss',
+        ];
     }
 
     public function generateBaseline(EnrollmentApplication $application, ?bool $showTraineeId = null, ?bool $showSignatories = null): string
@@ -49,19 +95,34 @@ class StatementOfAccountPdfService
         $includeSignatories = $showSignatories ?? ($studioCanvas !== null ? true : $siteSettings->soaShowSignatories());
 
         $programId = $application->training_program_id ?? $application->batch?->training_program_id;
-        $activeStudioVersion = $studioCanvas ? null : app(DocumentStudioService::class)
+        $studioService = app(DocumentStudioService::class);
+        $activeStudioVersion = $studioCanvas ? null : $studioService
             ->resolveActiveVersion('soa', $programId);
 
-        if ($activeStudioVersion && ! app(DocumentStudioService::class)->isBaselineVersion($activeStudioVersion)) {
-            try {
-                $values = PlaceholderRegistry::resolveForEnrollment($application, 'soa');
+        if ($activeStudioVersion && ! $studioService->isBaselineVersion($activeStudioVersion)) {
+            $values = PlaceholderRegistry::resolveForEnrollment($application, 'soa');
 
+            try {
                 return app(DocumentStudioRenderer::class)->renderVersionToPdf($activeStudioVersion, $values);
-            } catch (\Throwable $e) {
-                Log::warning('Document Studio used the institutional statement fallback.', [
-                    'template_version_id' => $activeStudioVersion->id,
-                    'reason' => 'studio_render_failed',
-                ]);
+            } catch (\Throwable $nodeException) {
+                // On shared hosting without Node.js, render the exact published PDFme SOA schema
+                // directly in pure PHP instead of silently dropping Document Studio edits.
+                if ($activeStudioVersion->engine === \App\Models\DocumentTemplate::ENGINE_PDFME
+                    && str_contains($nodeException->getMessage(), 'rendering process failed')) {
+                    try {
+                        return app(PhpPdfmeSoaRenderer::class)->renderVersion($activeStudioVersion, $values);
+                    } catch (\Throwable $phpException) {
+                        Log::warning('Document Studio used the institutional statement fallback.', [
+                            'template_version_id' => $activeStudioVersion->id,
+                            'reason' => 'studio_render_failed',
+                        ]);
+                    }
+                } else {
+                    Log::warning('Document Studio used the institutional statement fallback.', [
+                        'template_version_id' => $activeStudioVersion->id,
+                        'reason' => 'studio_render_failed',
+                    ]);
+                }
                 // Fall back to baseline FPDF below
             }
         }
@@ -453,34 +514,99 @@ class StatementOfAccountPdfService
             ? PublicSiteSetting::current()
             : new PublicSiteSetting(PublicSiteSetting::defaultAttributes());
 
-        $payments = $application->paymentTransactions()
-            ->orderBy('id')
-            ->get([
-                'id',
-                'amount',
-                'status',
-                'payment_channel',
-                'transaction_type',
-                'reference_number',
-                'or_number',
-                'physical_invoice_number',
-                'paid_at',
-                'verified_at',
-                'updated_at',
-            ]);
+        if ($application->relationLoaded('paymentTransactions')) {
+            $payments = $application->paymentTransactions
+                ->sortBy('id')
+                ->map(static fn (PaymentTransaction $tx): array => [
+                    'id' => $tx->id,
+                    'amount' => (string) $tx->amount,
+                    'status' => $tx->status,
+                    'payment_channel' => $tx->payment_channel,
+                    'transaction_type' => $tx->transaction_type,
+                    'reference_number' => $tx->reference_number,
+                    'or_number' => $tx->or_number,
+                    'physical_invoice_number' => $tx->physical_invoice_number,
+                    'paid_at' => $tx->paid_at?->toIso8601String(),
+                    'verified_at' => $tx->verified_at?->toIso8601String(),
+                    'updated_at' => $tx->updated_at?->toIso8601String(),
+                ])
+                ->values()
+                ->all();
+        } else {
+            $payments = $application->paymentTransactions()
+                ->orderBy('id')
+                ->get([
+                    'id',
+                    'amount',
+                    'status',
+                    'payment_channel',
+                    'transaction_type',
+                    'reference_number',
+                    'or_number',
+                    'physical_invoice_number',
+                    'paid_at',
+                    'verified_at',
+                    'updated_at',
+                ])
+                ->map(static fn (PaymentTransaction $tx): array => [
+                    'id' => $tx->id,
+                    'amount' => (string) $tx->amount,
+                    'status' => $tx->status,
+                    'payment_channel' => $tx->payment_channel,
+                    'transaction_type' => $tx->transaction_type,
+                    'reference_number' => $tx->reference_number,
+                    'or_number' => $tx->or_number,
+                    'physical_invoice_number' => $tx->physical_invoice_number,
+                    'paid_at' => $tx->paid_at?->toIso8601String(),
+                    'verified_at' => $tx->verified_at?->toIso8601String(),
+                    'updated_at' => $tx->updated_at?->toIso8601String(),
+                ])
+                ->values()
+                ->all();
+        }
+
+        $mcareLogoMtime = @filemtime(public_path('assets/mcare-soa-logo.png')) ?: 0;
+        $tesdaLogoMtime = @filemtime(public_path('assets/tesda-logo.png')) ?: 0;
+
+        $application->loadMissing(['batch.program', 'trainingProgram']);
+        $applicationSnapshot = [
+            'id' => (int) $application->id,
+            'first_name' => (string) ($application->first_name ?? ''),
+            'middle_name' => (string) ($application->middle_name ?? ''),
+            'last_name' => (string) ($application->last_name ?? ''),
+            'enrollment_number' => (string) ($application->enrollment_number ?? ''),
+            'trainee_id_number' => (string) ($application->trainee_id_number ?? ''),
+            'program' => (string) ($application->program ?? ''),
+            'training_program_id' => $application->training_program_id !== null ? (int) $application->training_program_id : null,
+            'training_batch_id' => $application->training_batch_id !== null ? (int) $application->training_batch_id : null,
+            'schedule_preference' => (string) ($application->schedule_preference ?? ''),
+            'total_program_fee' => number_format((float) ($application->total_program_fee ?? 22000.00), 2, '.', ''),
+            'owwa_deduction' => number_format((float) ($application->owwa_deduction ?? 0.00), 2, '.', ''),
+            'total_paid_amount' => number_format((float) ($application->total_paid_amount ?? 0.00), 2, '.', ''),
+            'payment_status' => (string) ($application->payment_status ?? ''),
+            'batch_name' => (string) ($application->batch?->name ?? ''),
+            'program_name' => (string) ($application->trainingProgram?->name ?? $application->batch?->program?->name ?? ''),
+        ];
 
         return hash('sha256', json_encode([
+            self::CACHE_VERSION,
+            now()->toDateString(),
+            $mcareLogoMtime,
+            $tesdaLogoMtime,
             $version?->id,
+            $version?->sha256,
             $siteSettings->soaShowTraineeId(),
             $siteSettings->soaShowSignatories(),
-            $application->getRawOriginal(),
-            $payments->toArray(),
+            $applicationSnapshot,
+            $payments,
         ], JSON_THROW_ON_ERROR));
     }
 
-    public function downloadResponse(EnrollmentApplication $application): Response
+    public function downloadResponse(EnrollmentApplication $application, ?Request $request = null): Response
     {
-        $pdfBinary = $this->generate($application);
+        $generated = $this->generateWithCacheStatus($application);
+        $revision = $generated['revision'];
+        $etag = '"'.$revision.'"';
 
         $traineeSlug = str($application->first_name.' '.$application->last_name)
             ->slug()
@@ -488,27 +614,124 @@ class StatementOfAccountPdfService
         $safeEnrollment = preg_replace('/[^A-Za-z0-9_-]+/', '-', (string) $application->enrollment_number) ?: 'record-'.$application->id;
         $filename = 'MCARE-SOA-'.$safeEnrollment.'-'.$traineeSlug.'.pdf';
 
-        return response($pdfBinary, 200, [
+        $headers = [
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => HeaderUtils::makeDisposition(HeaderUtils::DISPOSITION_ATTACHMENT, $filename),
             'Cache-Control' => 'private, no-store, must-revalidate',
+            'ETag' => $etag,
+            'X-MCARE-SOA-Revision' => $revision,
+            'X-MCARE-SOA-Cache' => $generated['cache'],
             'X-Content-Type-Options' => 'nosniff',
             'Pragma' => 'no-cache',
             'Expires' => '0',
+        ];
+
+        if ($this->clientMatchesEtag($request, $revision)) {
+            return response('', 304, [
+                'ETag' => $etag,
+                'Cache-Control' => 'private, no-store, must-revalidate',
+                'X-MCARE-SOA-Revision' => $revision,
+                'X-MCARE-SOA-Cache' => '304',
+                'X-Content-Type-Options' => 'nosniff',
+            ]);
+        }
+
+        return response($generated['pdf'], 200, $headers);
+    }
+
+    public function inlineResponse(EnrollmentApplication $application, ?Request $request = null): Response
+    {
+        $revision = $this->revisionDigest($application);
+        $etag = '"'.$revision.'"';
+        $isRevisionPinned = $request !== null && hash_equals($revision, (string) $request->query('v', ''));
+        $cacheControl = $isRevisionPinned
+            ? 'private, max-age=300, must-revalidate'
+            : 'private, no-store, must-revalidate';
+
+        if ($this->clientMatchesEtag($request, $revision)) {
+            return response('', 304, [
+                'ETag' => $etag,
+                'Cache-Control' => $cacheControl,
+                'X-MCARE-SOA-Revision' => $revision,
+                'X-MCARE-SOA-Cache' => '304',
+                'X-Content-Type-Options' => 'nosniff',
+            ]);
+        }
+
+        $generated = $this->generateWithCacheStatus($application);
+        $safeEnrollment = preg_replace('/[^A-Za-z0-9_-]+/', '-', (string) $application->enrollment_number) ?: 'record-'.$application->id;
+
+        return response($generated['pdf'], 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => HeaderUtils::makeDisposition(HeaderUtils::DISPOSITION_INLINE, 'MCARE-SOA-'.$safeEnrollment.'.pdf'),
+            'Cache-Control' => $cacheControl,
+            'ETag' => $etag,
+            'X-MCARE-SOA-Revision' => $revision,
+            'X-MCARE-SOA-Cache' => $generated['cache'],
+            'X-Content-Type-Options' => 'nosniff',
         ]);
     }
 
-    public function inlineResponse(EnrollmentApplication $application): Response
+    private function clientMatchesEtag(?Request $request, string $revision): bool
     {
-        $pdfBinary = $this->generate($application);
-        $safeEnrollment = preg_replace('/[^A-Za-z0-9_-]+/', '-', (string) $application->enrollment_number) ?: 'record-'.$application->id;
+        if (! $request) {
+            return false;
+        }
 
-        return response($pdfBinary, 200, [
-            'Content-Type' => 'application/pdf',
-            'Content-Disposition' => HeaderUtils::makeDisposition(HeaderUtils::DISPOSITION_INLINE, 'MCARE-SOA-'.$safeEnrollment.'.pdf'),
-            'Cache-Control' => 'private, no-store, must-revalidate',
-            'X-Content-Type-Options' => 'nosniff',
-        ]);
+        $ifNoneMatch = trim((string) $request->header('If-None-Match', ''));
+        if ($ifNoneMatch === '') {
+            return false;
+        }
+
+        foreach (explode(',', $ifNoneMatch) as $candidate) {
+            $normalized = trim($candidate, " \t\n\r\0\x0B\"'");
+            if (str_starts_with($normalized, 'W/')) {
+                $normalized = trim(substr($normalized, 2), " \t\"'");
+            }
+            if ($normalized !== '' && hash_equals($revision, $normalized)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function cacheDirectory(): string
+    {
+        return storage_path('app/private/soa-cache');
+    }
+
+    private function cacheFilePath(int $applicationId, string $revision): string
+    {
+        $safeRevision = preg_replace('/[^a-f0-9]/', '', strtolower($revision)) ?: 'rev';
+
+        return $this->cacheDirectory().DIRECTORY_SEPARATOR.'app-'.$applicationId.'-'.$safeRevision.'.pdf';
+    }
+
+    private function storeCachedPdf(int $applicationId, string $revision, string $pdfBytes): void
+    {
+        try {
+            $dir = $this->cacheDirectory();
+            File::ensureDirectoryExists($dir, 0755, true);
+
+            $target = $this->cacheFilePath($applicationId, $revision);
+            $tmp = $target.'.'.uniqid('', true).'.tmp';
+            if (@file_put_contents($tmp, $pdfBytes, LOCK_EX) !== false) {
+                @rename($tmp, $target);
+            } elseif (is_file($tmp)) {
+                @unlink($tmp);
+            }
+
+            // Prune older revisions for this enrollment so cached storage stays minimal
+            $pattern = $dir.DIRECTORY_SEPARATOR.'app-'.$applicationId.'-*.pdf';
+            foreach (glob($pattern) ?: [] as $existingFile) {
+                if ($existingFile !== $target) {
+                    @unlink($existingFile);
+                }
+            }
+        } catch (\Throwable) {
+            // Non-fatal: PDF generation still succeeds even if cache storage is read-only
+        }
     }
 
     private function latin(string $value): string

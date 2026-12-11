@@ -357,6 +357,144 @@ class StatementOfAccountTest extends TestCase
         $editor->assertSee('id="toggle-soa-editor-signatories"', false);
     }
 
+    public function test_soa_pdf_uses_revision_disk_cache_etag_304_and_invalidates_on_transaction_change(): void
+    {
+        $trainee = $this->createTrainee();
+        $batch = $this->createBatch();
+        $application = $this->createApprovedApplication($trainee, $batch);
+
+        $service = app(StatementOfAccountPdfService::class);
+        $initialRevision = $service->revisionDigest($application);
+
+        // 1st request: unpinned URL generates & caches on disk (miss) and preserves no-store
+        $first = $this->actingAs($trainee)
+            ->get(route('trainee.payments.soa.preview', ['enrollment_id' => $application->id]));
+        $first->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf')
+            ->assertHeader('X-MCARE-SOA-Cache', 'miss')
+            ->assertHeader('ETag', '"'.$initialRevision.'"');
+        $this->assertStringContainsString('no-store', (string) $first->headers->get('Cache-Control'));
+
+        // 2nd request with revision-pinned URL: instant server disk cache hit with matching ETag
+        $second = $this->actingAs($trainee)
+            ->get(route('trainee.payments.soa.preview', [
+                'enrollment_id' => $application->id,
+                'v' => $initialRevision,
+            ]));
+        $second->assertOk()
+            ->assertHeader('X-MCARE-SOA-Cache', 'hit')
+            ->assertHeader('ETag', '"'.$initialRevision.'"');
+        $this->assertStringContainsString('private', (string) $second->headers->get('Cache-Control'));
+        $this->assertSame($first->getContent(), $second->getContent());
+
+        // 3rd request with matching If-None-Match: 304 Not Modified
+        $notModified = $this->actingAs($trainee)
+            ->withHeader('If-None-Match', '"'.$initialRevision.'"')
+            ->get(route('trainee.payments.soa.preview', [
+                'enrollment_id' => $application->id,
+                'v' => $initialRevision,
+            ]));
+        $notModified->assertStatus(304)
+            ->assertHeader('ETag', '"'.$initialRevision.'"')
+            ->assertHeader('X-MCARE-SOA-Cache', '304');
+
+        // Recording a new transaction immediately changes revision and busts cache cleanly
+        PaymentTransaction::create([
+            'enrollment_application_id' => $application->id,
+            'user_id' => $trainee->id,
+            'amount' => 3000.00,
+            'transaction_type' => PaymentTransaction::TYPE_INSTALLMENT,
+            'payment_channel' => PaymentTransaction::CHANNEL_ONSITE,
+            'or_number' => 'OR-CACHE-01',
+            'physical_invoice_number' => 'INV-CACHE-01',
+            'status' => PaymentTransaction::STATUS_VERIFIED,
+            'paid_at' => now(),
+        ]);
+        $application->recalculatePaymentStatus();
+        $application->refresh();
+
+        $nextRevision = $service->revisionDigest($application);
+        $this->assertNotSame($initialRevision, $nextRevision);
+
+        $refreshed = $this->actingAs($trainee)
+            ->withHeader('If-None-Match', '"'.$initialRevision.'"')
+            ->get(route('trainee.payments.soa.preview', [
+                'enrollment_id' => $application->id,
+                'v' => $nextRevision,
+            ]));
+        $refreshed->assertOk()
+            ->assertHeader('X-MCARE-SOA-Cache', 'miss')
+            ->assertHeader('ETag', '"'.$nextRevision.'"');
+    }
+
+    public function test_default_soa_uses_official_blueprint_and_custom_soa_renders_via_php_pdfme_without_node(): void
+    {
+        $admin = $this->createAdmin();
+        $trainee = $this->createTrainee();
+        $batch = $this->createBatch();
+        $application = $this->createApprovedApplication($trainee, $batch);
+
+        $studio = app(\App\Services\DocumentStudio\DocumentStudioService::class);
+        $studio->ensureDefaultTemplates();
+
+        $defaultSoa = DocumentTemplate::where('slug', 'default-soa')->firstOrFail();
+        $this->assertSame(\App\Services\DocumentStudio\OfficialBlueprintBuilder::SOA_PRESET, $defaultSoa->draft_state['blueprint_preset'] ?? null);
+        $this->assertGreaterThan(30, count($defaultSoa->draft_state['schemas'][0] ?? []));
+
+        // Publish a custom program-specific SOA template
+        $customSoa = $studio->createTemplate([
+            'name' => 'Custom Caregiving SOA',
+            'document_kind' => DocumentTemplate::KIND_SOA,
+            'engine' => DocumentTemplate::ENGINE_PDFME,
+            'training_program_id' => $batch->training_program_id,
+            'initial_state' => [
+                'schema_version' => '1.0',
+                'engine' => DocumentTemplate::ENGINE_PDFME,
+                'page' => ['width_mm' => 215.9, 'height_mm' => 279.4],
+                'schemas' => [[
+                    ['name' => 'custom_banner', 'type' => 'text', 'position' => ['x' => 16, 'y' => 20], 'width' => 183.9, 'height' => 8, 'fontSize' => 13, 'fontName' => 'Montserrat-Bold', 'fontColor' => '#4b1b5f', 'alignment' => 'center', 'content' => 'MCARE CUSTOM PROGRAM SOA 2026'],
+                    ['name' => 'trainee_name', 'type' => 'text', 'position' => ['x' => 16, 'y' => 40], 'width' => 180, 'height' => 8, 'fontSize' => 10, 'content' => '{{trainee_name}}'],
+                    ['name' => 'soa_ledger', 'type' => 'table', 'binding' => '{{soa_ledger}}', 'content' => '[]', 'position' => ['x' => 16, 'y' => 60], 'width' => 183.9, 'height' => 60],
+                    ['name' => 'balance', 'type' => 'text', 'position' => ['x' => 16, 'y' => 135], 'width' => 180, 'height' => 8, 'fontSize' => 10, 'content' => 'Balance: {{outstanding_balance}}'],
+                ]],
+            ],
+        ], $admin);
+        $studio->publishVersion($customSoa, 'Custom SOA layout', true, $admin);
+
+        // Simulate shared hosting (Hostinger) without Node.js binary
+        config(['official_documents.browsershot.node_binary' => '/nonexistent/node-binary-for-test']);
+
+        // 1. Live SOA PDF renders the custom template accurately via PhpPdfmeSoaRenderer
+        $pdfBytes = app(StatementOfAccountPdfService::class)->generate($application);
+        $this->assertStringStartsWith('%PDF-', $pdfBytes);
+        $plain = $this->extractPlainPdfStrings($pdfBytes);
+        $this->assertStringContainsString('MCARE CUSTOM PROGRAM SOA 2026', $plain);
+        $this->assertStringContainsString('JUAN DELA CRUZ', $plain);
+
+        // 2. Document Studio Preview renders the exact custom PDFme layout cleanly (200, php-pdfme) instead of 422
+        $preview = $this->actingAs($admin)->get(route('admin.document-studio.preview', ['template' => $customSoa, 'fresh' => 1]));
+        $preview->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf')
+            ->assertHeader('X-MCARE-Preview-Renderer', 'php-pdfme');
+        $this->assertStringStartsWith('%PDF-', $preview->getContent());
+        $this->assertStringContainsString('MCARE CUSTOM PROGRAM SOA 2026', $this->extractPlainPdfStrings($preview->getContent()));
+    }
+
+    private function extractPlainPdfStrings(string $pdfBytes): string
+    {
+        $text = $pdfBytes;
+        if (preg_match_all('/stream\r?\n(.*?)\r?\nendstream/s', $pdfBytes, $matches)) {
+            foreach ($matches[1] as $stream) {
+                $inflated = @gzuncompress($stream);
+                if (is_string($inflated)) {
+                    $text .= "\n".$inflated;
+                }
+            }
+        }
+
+        return $text;
+    }
+
     private function createAdmin(): User
     {
         $admin = User::factory()->create(['role' => 'admin']);
