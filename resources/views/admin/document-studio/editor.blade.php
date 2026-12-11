@@ -304,14 +304,14 @@
                         <span>Enable Trainee ID</span>
                         <span class="relative inline-flex items-center">
                             <input type="checkbox" role="switch" id="toggle-soa-editor-trainee-id" class="peer sr-only">
-                            <span class="h-5 w-9 rounded-full bg-gray-300 peer-checked:bg-purple-600 peer-focus-visible:ring-2 peer-focus-visible:ring-purple-500 peer-focus-visible:ring-offset-1 transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:h-4 after:w-4 after:rounded-full after:bg-white after:shadow-xs after:transition-transform peer-checked:after:translate-x-4"></span>
+                            <span data-soa-switch-track class="h-5 w-9 rounded-full bg-gray-300 peer-checked:bg-purple-600 peer-focus-visible:ring-2 peer-focus-visible:ring-purple-500 peer-focus-visible:ring-offset-1 transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:h-4 after:w-4 after:rounded-full after:bg-white after:shadow-xs after:transition-transform peer-checked:after:translate-x-4"></span>
                         </span>
                     </label>
                     <label class="flex items-center justify-between gap-2 cursor-pointer text-xs font-medium text-gray-800 dark:text-gray-200">
                         <span>Enable Signatories</span>
                         <span class="relative inline-flex items-center">
                             <input type="checkbox" role="switch" id="toggle-soa-editor-signatories" class="peer sr-only">
-                            <span class="h-5 w-9 rounded-full bg-gray-300 peer-checked:bg-purple-600 peer-focus-visible:ring-2 peer-focus-visible:ring-purple-500 peer-focus-visible:ring-offset-1 transition-colors after:content-[''] after:top-0.5 after:left-0.5 after:h-4 after:w-4 after:rounded-full after:bg-white after:shadow-xs after:transition-transform peer-checked:after:translate-x-4"></span>
+                            <span data-soa-switch-track class="h-5 w-9 rounded-full bg-gray-300 peer-checked:bg-purple-600 peer-focus-visible:ring-2 peer-focus-visible:ring-purple-500 peer-focus-visible:ring-offset-1 transition-colors after:content-[''] after:top-0.5 after:left-0.5 after:h-4 after:w-4 after:rounded-full after:bg-white after:shadow-xs after:transition-transform peer-checked:after:translate-x-4"></span>
                         </span>
                     </label>
                 </div>

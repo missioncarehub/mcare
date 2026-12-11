@@ -9,37 +9,46 @@
             'paid' => 'bg-emerald-50 text-emerald-800 ring-emerald-200',
             'expired' => 'bg-red-50 text-red-800 ring-red-200',
         ];
+        $activeFilterCount = collect([
+            $filters['program_id'] ?? null,
+            $filters['method'] ?? null,
+            $filters['status'] ?? null,
+            $filters['batch_id'] ?? null,
+            $filters['schedule'] ?? null,
+        ])->filter()->count();
     @endphp
 
-    <section class="space-y-6">
+    <section class="space-y-4 sm:space-y-6">
         <!-- Native MCARE Payments Sub-Navigation (Sidebar tab stays "Payments") -->
-        <nav class="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3" aria-label="Payment views">
+        <nav class="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 border-b border-slate-200 pb-3" aria-label="Payment views">
             <a href="{{ route('admin.payment-schedules.index', array_filter(['program_id' => $filters['program_id'] ?? null, 'batch_id' => $filters['batch_id'] ?? null])) }}"
                aria-current="page"
-               class="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-purple-700 px-4 py-2 text-xs font-bold text-white shadow-xs transition">
-                <x-dashboard-icon name="credit-card" class="h-4 w-4" />
-                <span>Payment Schedules &amp; Ledger</span>
+               class="inline-flex min-h-[44px] items-center justify-center gap-1.5 sm:gap-2 rounded-xl bg-purple-700 px-2.5 sm:px-4 py-2 text-xs font-bold text-white shadow-xs transition text-center">
+                <x-dashboard-icon name="credit-card" class="h-4 w-4 shrink-0" />
+                <span class="hidden sm:inline">Payment Schedules &amp; Ledger</span>
+                <span class="sm:hidden truncate">Payment Ledger</span>
             </a>
             <a href="{{ route('admin.payment-schedules.soa.index', array_filter(['program_id' => $filters['program_id'] ?? null, 'batch_id' => $filters['batch_id'] ?? null])) }}"
-               class="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 transition">
-                <x-dashboard-icon name="file-text" class="h-4 w-4 text-purple-700" />
-                <span>Statements of Account (SOA)</span>
+               class="inline-flex min-h-[44px] items-center justify-center gap-1.5 sm:gap-2 rounded-xl border border-slate-200 bg-white px-2.5 sm:px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 transition text-center">
+                <x-dashboard-icon name="file-text" class="h-4 w-4 shrink-0 text-purple-700" />
+                <span class="hidden sm:inline">Statements of Account (SOA)</span>
+                <span class="sm:hidden truncate">SOA</span>
                 @if (isset($totalSoaCount))
-                    <span class="rounded-full bg-purple-50 px-2 py-0.5 text-[11px] font-extrabold text-purple-800">{{ $totalSoaCount }}</span>
+                    <span class="rounded-full bg-purple-50 px-1.5 sm:px-2 py-0.5 text-[11px] font-extrabold text-purple-800 shrink-0">{{ $totalSoaCount }}</span>
                 @endif
             </a>
         </nav>
 
-        <header class="flex flex-col gap-4 border-b border-slate-200 pb-6 lg:flex-row lg:items-end lg:justify-between">
-            <p class="max-w-3xl text-sm leading-6 text-slate-600">
+        <header class="flex flex-col gap-3 sm:gap-4 border-b border-slate-200 pb-4 sm:pb-6 lg:flex-row lg:items-end lg:justify-between">
+            <p class="max-w-3xl text-xs sm:text-sm leading-5 sm:leading-6 text-slate-600">
                 Record on-site tuition transactions, verify physical official receipts, track remaining balances (₱22,000 program fee), and manage trainee payment milestones.
             </p>
-            <div class="flex flex-wrap items-center gap-3">
-                <button type="button" data-dashboard-dialog-open="record-onsite-payment-dialog" class="primary-action">
+            <div class="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2.5 sm:gap-3">
+                <button type="button" data-dashboard-dialog-open="record-onsite-payment-dialog" class="primary-action w-full sm:w-auto justify-center">
                     <x-dashboard-icon name="plus" class="h-4 w-4" />
                     <span>Record On-Site Payment</span>
                 </button>
-                <a href="{{ route('admin.announcements.index') }}" class="secondary-action">
+                <a href="{{ route('admin.announcements.index') }}" class="secondary-action w-full sm:w-auto justify-center">
                     <x-dashboard-icon name="bullhorn" class="h-4 w-4" />
                     <span>Send Payment Reminder</span>
                 </a>
@@ -47,7 +56,7 @@
         </header>
 
         <!-- Financial Stats -->
-        <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <div class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4" data-admin-payments-stats>
             <article class="dashboard-stat min-h-0">
                 <div>
                     <p class="dashboard-stat-label">Total Tuition Collected</p>
@@ -78,8 +87,83 @@
             </article>
         </div>
 
-        <!-- Filter Form -->
-        <form method="GET" action="{{ route('admin.payment-schedules.index') }}" data-auto-filter class="dashboard-panel grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-7">
+        <!-- Filter Form: Phone (<md) with compact search + collapsible drawer -->
+        <form method="GET" action="{{ route('admin.payment-schedules.index') }}" data-auto-filter class="dashboard-panel space-y-3 md:hidden">
+            <div>
+                <label for="payment-search-mobile" class="mb-1.5 block text-xs font-bold uppercase text-slate-500">Search enrollee, OR #, or Invoice #</label>
+                <div class="flex gap-2">
+                    <input id="payment-search-mobile" name="search" value="{{ $filters['search'] ?? '' }}" class="form-field flex-1" placeholder="Name, email, Enrollment #, OR #, or Invoice #">
+                    <button type="submit" class="primary-action shrink-0 px-3.5 text-xs">Search</button>
+                </div>
+            </div>
+
+            <details class="group border-t border-slate-100 pt-2.5" @if($activeFilterCount > 0) open @endif>
+                <summary class="flex min-h-[40px] cursor-pointer list-none items-center justify-between gap-2 text-xs font-bold uppercase tracking-wide text-slate-600 select-none">
+                    <span class="inline-flex items-center gap-2">
+                        <x-dashboard-icon name="sliders" class="h-4 w-4 text-purple-700" />
+                        <span>More Filters</span>
+                        @if ($activeFilterCount > 0)
+                            <span class="rounded bg-purple-100 px-1.5 py-0.5 text-[10px] font-extrabold text-purple-800">{{ $activeFilterCount }} active</span>
+                        @endif
+                    </span>
+                    <x-dashboard-icon name="chevron-down" class="h-4 w-4 text-slate-400 transition group-open:rotate-180" />
+                </summary>
+                <div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                        <label for="payment-program-mobile" class="mb-1 block text-xs font-bold uppercase text-slate-500">Program</label>
+                        <select id="payment-program-mobile" name="program_id" class="form-field">
+                            <option value="">All programs</option>
+                            @foreach (($programs ?? collect()) as $program)
+                                <option value="{{ $program->id }}" @selected((int) ($filters['program_id'] ?? 0) === $program->id)>{{ $program->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div>
+                        <label for="payment-method-mobile" class="mb-1 block text-xs font-bold uppercase text-slate-500">Method</label>
+                        <select id="payment-method-mobile" name="method" class="form-field">
+                            <option value="">All methods</option>
+                            <option value="onsite" @selected(($filters['method'] ?? '') === 'onsite')>On-site</option>
+                            <option value="online" @selected(($filters['method'] ?? '') === 'online')>Online</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="payment-status-mobile" class="mb-1 block text-xs font-bold uppercase text-slate-500">Status</label>
+                        <select id="payment-status-mobile" name="status" class="form-field">
+                            <option value="">All statuses</option>
+                            @foreach ($paymentStatuses as $value => $label)
+                                @if ($value !== 'not_selected')
+                                    <option value="{{ $value }}" @selected(($filters['status'] ?? '') === $value)>{{ $label }}</option>
+                                @endif
+                            @endforeach
+                        </select>
+                    </div>
+                    <div>
+                        <label for="payment-batch-mobile" class="mb-1 block text-xs font-bold uppercase text-slate-500">Batch</label>
+                        <select id="payment-batch-mobile" name="batch_id" class="form-field">
+                            <option value="">All batches</option>
+                            @foreach ($batches as $batch)
+                                <option value="{{ $batch->id }}" @selected((int) ($filters['batch_id'] ?? 0) === $batch->id)>{{ $batch->name }} {{ $batch->year }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div>
+                        <label for="payment-schedule-mobile" class="mb-1 block text-xs font-bold uppercase text-slate-500">Schedule</label>
+                        <select id="payment-schedule-mobile" name="schedule" class="form-field">
+                            <option value="">AM and PM</option>
+                            <option value="AM" @selected(($filters['schedule'] ?? '') === 'AM')>AM</option>
+                            <option value="PM" @selected(($filters['schedule'] ?? '') === 'PM')>PM</option>
+                        </select>
+                    </div>
+                    <div class="flex items-end gap-2 sm:col-span-2">
+                        <button type="submit" class="primary-action flex-1 justify-center text-xs">Apply filters</button>
+                        <a href="{{ route('admin.payment-schedules.index') }}" class="secondary-action justify-center text-xs">Reset</a>
+                    </div>
+                </div>
+            </details>
+        </form>
+
+        <!-- Filter Form: Tablet & Desktop (md+) -->
+        <form method="GET" action="{{ route('admin.payment-schedules.index') }}" data-auto-filter class="dashboard-panel hidden md:grid md:grid-cols-2 md:gap-4 xl:grid-cols-7">
             <div class="md:col-span-2">
                 <label for="payment-search" class="mb-2 block text-xs font-bold uppercase text-slate-500">Search enrollee, OR #, or Invoice #</label>
                 <input id="payment-search" name="search" value="{{ $filters['search'] ?? '' }}" class="form-field" placeholder="Name, email, Enrollment #, OR #, or Invoice #">
@@ -135,9 +219,165 @@
             </div>
         </form>
 
-        <!-- Payments Table -->
+        <!-- Payments Ledger (Dedicated Mobile Cards <md, Sticky Table md+) -->
         <section class="dashboard-table-wrap">
-            <div class="overflow-auto max-h-[72vh]">
+            <!-- Phone Card List (<md) -->
+            <div class="divide-y divide-slate-200 md:hidden">
+                @forelse ($payments as $application)
+                    @php
+                        $totalFee = (float) ($application->total_program_fee ?? 22000.00);
+                        $totalPaid = (float) ($application->total_paid_amount ?? 0.00);
+                        $balance = $application->remainingBalance();
+                        $pendingTicket = $application->paymentTransactions->first(fn ($transaction) => $transaction->isOnsiteTicket());
+                        $latestReference = $application->latestPaymentReference();
+                        $physicalInvoices = $application->paymentTransactions->pluck('physical_invoice_number')->filter()->unique();
+                    @endphp
+                    <article class="space-y-3 bg-white p-4">
+                        <div class="flex items-start justify-between gap-2.5">
+                            <div class="flex min-w-0 items-center gap-2.5">
+                                <x-user-avatar :user="$application->user" :application="$application" :use-enrollment-photo="true" class="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-purple-100 text-xs font-black text-purple-800" />
+                                <div class="min-w-0">
+                                    <p class="font-bold text-sm text-slate-950 truncate">{{ $application->last_name }}, {{ $application->first_name }}</p>
+                                    <p class="text-[11px] text-slate-500 truncate">{{ $application->batch ? $application->batch->name.' '.$application->batch->year : 'Unassigned' }} · {{ $application->schedule_preference ?: 'TBA' }}</p>
+                                </div>
+                            </div>
+                            <span class="shrink-0 inline-flex rounded-lg px-2.5 py-1 text-[11px] font-bold ring-1 ring-inset {{ $paymentBadgeClasses[$application->payment_status] ?? 'bg-slate-100 text-slate-700 ring-slate-200' }}">
+                                {{ $application->paymentStatusLabel() }}
+                            </span>
+                        </div>
+
+                        <div class="grid grid-cols-3 gap-2 rounded-xl border border-slate-200 bg-slate-50/80 p-2.5 text-center text-[11px]">
+                            <div>
+                                <p class="text-slate-500">Fee</p>
+                                <p class="mt-0.5 font-bold text-slate-900">₱{{ number_format($totalFee, 2) }}</p>
+                            </div>
+                            <div>
+                                <p class="text-emerald-700">Paid</p>
+                                <p class="mt-0.5 font-bold text-emerald-700">₱{{ number_format($totalPaid, 2) }}</p>
+                            </div>
+                            <div>
+                                <p class="{{ $balance <= 0 ? 'text-emerald-700' : 'text-amber-800' }}">Balance</p>
+                                <p class="mt-0.5 font-bold {{ $balance <= 0 ? 'text-emerald-700' : 'text-amber-700' }}">₱{{ number_format($balance, 2) }}</p>
+                            </div>
+                        </div>
+
+                        <div class="space-y-1 text-xs">
+                            @if ((float) ($application->owwa_deduction ?? 0) > 0)
+                                <p class="font-semibold text-emerald-700">Less OWWA: -₱{{ number_format((float) $application->owwa_deduction, 2) }}</p>
+                            @endif
+                            <p class="text-slate-600 break-all">
+                                <span class="text-slate-400">Ref:</span>
+                                <strong class="font-mono text-slate-900">{{ $pendingTicket ? ($pendingTicket->reference_number ?: $pendingTicket->ticket_number) : ($latestReference ?: 'Reference pending') }}</strong>
+                                · <span>{{ str($application->payment_method)->headline() }}</span>
+                            </p>
+                            @if ($physicalInvoices->isNotEmpty())
+                                <p class="font-mono text-[11px] font-semibold text-emerald-800 break-all">Inv #: {{ $physicalInvoices->join(', ') }}</p>
+                            @endif
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-2">
+                            <button type="button" class="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-lg bg-purple-700 px-3 py-2 text-xs font-bold text-white hover:bg-purple-800 transition" data-record-for-app data-app-id="{{ $application->id }}" data-app-name="{{ $application->last_name }}, {{ $application->first_name }}" data-app-email="{{ $application->email }}" data-app-batch="{{ $application->batch ? $application->batch->name.' '.$application->batch->year : 'Unassigned' }}" data-app-schedule="{{ $application->schedule_preference }}" data-app-status="{{ $application->paymentStatusLabel() }}" data-app-balance="{{ $balance }}" data-app-downpayment="{{ (float) ($application->downpayment_amount ?? 0) }}" data-app-reference="{{ $latestReference ?? '' }}">
+                                <x-dashboard-icon name="plus" class="h-3.5 w-3.5" />
+                                <span>Record Payment</span>
+                            </button>
+                            <a href="{{ route('admin.payment-schedules.soa.index', array_filter(['program_id' => $filters['program_id'] ?? null, 'batch_id' => $filters['batch_id'] ?? null, 'application_id' => $application->id])) }}"
+                               class="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-100 transition">
+                                <x-dashboard-icon name="file-text" class="h-3.5 w-3.5" />
+                                <span>View SOA</span>
+                            </a>
+                        </div>
+
+                        <div class="flex flex-wrap items-center justify-between gap-2 text-xs pt-0.5">
+                            <a href="{{ route('admin.enrollments.show', $application) }}" class="font-semibold text-purple-700 hover:text-purple-900">View profile</a>
+                            @if ($totalPaid <= 0)
+                                <form method="POST" action="{{ route('admin.payment-schedules.update', $application) }}" class="flex items-center gap-1.5">
+                                    @csrf
+                                    @method('PATCH')
+                                    <button name="action" value="return_pending" class="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700">Pending</button>
+                                    <button name="action" value="mark_expired" class="rounded-md border border-rose-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-rose-700">Expire</button>
+                                </form>
+                            @endif
+                        </div>
+
+                        @if ($application->paymentTransactions->isNotEmpty())
+                            <details class="rounded-lg border border-slate-200 bg-slate-50/70 p-2.5 text-xs">
+                                <summary class="cursor-pointer font-semibold text-purple-700 select-none">
+                                    Transaction History ({{ $application->paymentTransactions->count() }})
+                                </summary>
+                                <div class="mt-2.5 space-y-2">
+                                    @foreach ($application->paymentTransactions as $tx)
+                                        <div class="rounded-lg border border-slate-200 bg-white p-2.5 space-y-1.5">
+                                            <div class="flex items-center justify-between gap-2">
+                                                <span class="font-bold text-slate-900">₱{{ number_format((float) $tx->amount, 2) }}</span>
+                                                <span class="rounded px-2 py-0.5 text-[10px] font-bold {{ $tx->status === 'verified' ? 'bg-emerald-100 text-emerald-800' : ($tx->status === 'pending_verification' ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-800') }}">
+                                                    {{ $tx->statusLabel() }}
+                                                </span>
+                                            </div>
+                                            <p class="text-[11px] text-slate-600 break-all">
+                                                @if ($tx->or_number)
+                                                    OR #: <strong class="font-mono text-slate-900">{{ $tx->or_number }}</strong>
+                                                @elseif ($tx->reference_number || $tx->ticket_number)
+                                                    Ref #: <strong class="font-mono text-purple-900">{{ $tx->reference_number ?: $tx->ticket_number }}</strong>
+                                                @endif
+                                                @if ($tx->physical_invoice_number)
+                                                    · Inv #: <strong class="font-mono text-emerald-800">{{ $tx->physical_invoice_number }}</strong>
+                                                @endif
+                                                · {{ $tx->paid_at?->format('M d, Y') ?? $tx->created_at->format('M d, Y') }}
+                                            </p>
+                                            @if ($tx->status === 'verified')
+                                                <details class="rounded border border-slate-100 bg-slate-50/70 p-2">
+                                                    <summary class="cursor-pointer text-[11px] font-semibold text-slate-600 select-none">Edit OR # / Physical Invoice #</summary>
+                                                    <div class="mt-2 space-y-2">
+                                                        <form method="POST" action="{{ route('admin.payment-schedules.transactions.or-number', $tx) }}" class="flex items-center gap-1.5" data-single-action>
+                                                            @csrf
+                                                            @method('PATCH')
+                                                            <input name="or_number" value="{{ $tx->or_number }}" required maxlength="100" pattern="[A-Za-z0-9][A-Za-z0-9._-]*" class="form-field py-1 text-[11px] font-mono flex-1" placeholder="Official Receipt #" aria-label="Official receipt number">
+                                                            <button type="submit" class="rounded bg-purple-700 px-2.5 py-1.5 text-[10px] font-bold text-white shrink-0">Save OR</button>
+                                                        </form>
+                                                        <form method="POST" action="{{ route('admin.payment-schedules.transactions.physical-invoice', $tx) }}" class="flex items-center gap-1.5" data-single-action>
+                                                            @csrf
+                                                            @method('PATCH')
+                                                            <input name="physical_invoice_number" value="{{ $tx->physical_invoice_number }}" maxlength="100" class="form-field py-1 text-[11px] font-mono flex-1" placeholder="Physical Service Invoice #" aria-label="Physical service invoice number">
+                                                            <button type="submit" class="rounded bg-emerald-700 px-2.5 py-1.5 text-[10px] font-bold text-white shrink-0">Save Inv</button>
+                                                        </form>
+                                                    </div>
+                                                </details>
+                                            @endif
+                                            @if ($tx->status === 'pending_verification')
+                                                <form method="POST" action="{{ route('admin.payment-schedules.transactions.verify', $tx) }}" class="space-y-2 border-t border-slate-100 pt-2" data-single-action>
+                                                    @csrf
+                                                    @method('PATCH')
+                                                    @if ($tx->isOnsiteTicket())
+                                                        <div class="grid grid-cols-1 gap-2">
+                                                            <input name="or_number" required maxlength="100" pattern="[A-Za-z0-9][A-Za-z0-9._-]*" class="form-field text-xs font-mono" placeholder="Cashier OR #" aria-label="Cashier official receipt number">
+                                                            <input name="physical_invoice_number" maxlength="100" class="form-field text-xs font-mono" placeholder="Physical Invoice # (opt)" aria-label="Physical service invoice number">
+                                                            <input name="paid_at" type="date" required max="{{ now()->toDateString() }}" value="{{ now()->toDateString() }}" class="form-field text-xs" aria-label="Payment date">
+                                                        </div>
+                                                    @else
+                                                        <input name="physical_invoice_number" maxlength="100" class="form-field text-xs font-mono" placeholder="Physical Service Invoice # (optional)" aria-label="Physical service invoice number">
+                                                    @endif
+                                                    <div class="grid grid-cols-2 gap-2">
+                                                        <button name="action" value="verify" class="min-h-[38px] rounded bg-emerald-600 px-2 py-1 text-[11px] font-bold text-white">{{ $tx->isOnsiteTicket() ? 'Verify Ticket' : 'Verify OR' }}</button>
+                                                        <button name="action" value="reject" class="min-h-[38px] rounded bg-rose-600 px-2 py-1 text-[11px] font-bold text-white">Reject</button>
+                                                    </div>
+                                                </form>
+                                            @endif
+                                        </div>
+                                    @endforeach
+                                </div>
+                            </details>
+                        @endif
+                    </article>
+                @empty
+                    <div class="p-10 text-center">
+                        <p class="font-bold text-slate-950">No payment records found</p>
+                        <p class="mt-2 text-xs text-slate-500">Only enrollees who chose online or on-site payment appear here.</p>
+                    </div>
+                @endforelse
+            </div>
+
+            <!-- Tablet & Desktop Sticky Table (md+) -->
+            <div class="hidden md:block overflow-auto max-h-[72vh]" tabindex="0" role="region" aria-label="Payment schedules table">
                 <table class="dashboard-table w-full min-w-[78rem]">
                     <thead class="sticky top-0 z-10">
                         <tr>
@@ -385,18 +625,18 @@
             }
         </style>
         <!-- Native HTML5 Dialog: Record On-Site Payment -->
-        <dialog id="record-onsite-payment-dialog" data-dashboard-dialog class="m-auto rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/45" aria-labelledby="record-dialog-title">
-            <div class="flex items-center justify-between border-b border-slate-200 px-6 py-4">
-                <div>
-                    <h2 id="record-dialog-title" class="font-display text-xl font-bold text-slate-950">Record On-Site Payment</h2>
+        <dialog id="record-onsite-payment-dialog" closedby="any" data-dashboard-dialog class="m-auto rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/45" aria-labelledby="record-dialog-title">
+            <div class="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-3.5 sm:px-6 sm:py-4">
+                <div class="min-w-0">
+                    <h2 id="record-dialog-title" class="font-display text-lg sm:text-xl font-bold text-slate-950">Record On-Site Payment</h2>
                     <p class="mt-0.5 text-xs text-slate-500">Paste the enrollee reference number, then click Find to load their name and balance.</p>
                 </div>
-                <button type="button" data-dashboard-dialog-close class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-slate-900" aria-label="Close dialog" title="Close">
+                <button type="button" data-dashboard-dialog-close class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-slate-900" aria-label="Close dialog" title="Close">
                     <x-dashboard-icon name="xmark" class="h-4 w-4" />
                 </button>
             </div>
 
-            <form id="record-onsite-payment-form" method="POST" action="#" class="p-6" data-dashboard-dialog-form data-submit-label="Recording payment..." data-lookup-url="{{ route('admin.payment-schedules.lookup') }}" data-store-url="{{ url('/admin/payment-scheduling') }}">
+            <form id="record-onsite-payment-form" method="POST" action="#" class="p-4 sm:p-6" data-dashboard-dialog-form data-submit-label="Recording payment..." data-lookup-url="{{ route('admin.payment-schedules.lookup') }}" data-store-url="{{ url('/admin/payment-scheduling') }}">
                 @csrf
 
                 <div class="mb-5">
@@ -424,7 +664,7 @@
                     </div>
 
                     <div class="space-y-4">
-                        <div class="grid grid-cols-2 gap-3">
+                        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             <div>
                                 <label for="record-paid-at" class="mb-1.5 block text-xs font-bold uppercase text-slate-600">Payment Date</label>
                                 <input id="record-paid-at" name="paid_at" type="date" required value="{{ now()->toDateString() }}" class="form-field">
@@ -470,9 +710,9 @@
                     </div>
                 </div>
 
-                <div class="mt-5 flex items-center justify-end gap-3 border-t border-slate-200 pt-4">
-                    <button type="button" data-dashboard-dialog-close class="secondary-action">Cancel</button>
-                    <button type="submit" id="record-submit-button" data-action-button class="primary-action" disabled>
+                <div class="mt-5 flex flex-col-reverse gap-2.5 border-t border-slate-200 pt-4 sm:flex-row sm:items-center sm:justify-end sm:gap-3">
+                    <button type="button" data-dashboard-dialog-close class="secondary-action w-full justify-center sm:w-auto">Cancel</button>
+                    <button type="submit" id="record-submit-button" data-action-button class="primary-action w-full justify-center sm:w-auto" disabled>
                         <x-dashboard-icon name="check" class="h-4 w-4" />
                         <span>Save & Credit Payment</span>
                     </button>

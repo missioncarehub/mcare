@@ -521,16 +521,17 @@
     }
 
     .universal-dashboard .dashboard-mobile-bar {
-        @apply fixed inset-x-3 bottom-3 z-20 grid min-h-16 rounded-2xl border border-slate-200 bg-white p-2 shadow-xl shadow-slate-950/10 lg:hidden;
-        backdrop-filter: none;
+        @apply fixed inset-x-2.5 z-40 grid min-h-16 gap-1 rounded-2xl border border-slate-200/90 bg-white/95 p-1.5 shadow-xl shadow-slate-950/15 lg:hidden;
+        bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
+        backdrop-filter: blur(10px);
     }
 
     .universal-dashboard .dashboard-mobile-link {
-        @apply flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-2 text-[11px] font-bold text-slate-500 outline-none transition hover:bg-purple-50 hover:text-purple-800 focus-visible:ring-2 focus-visible:ring-purple-500;
+        @apply relative flex min-h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 text-[10.5px] leading-tight font-bold text-slate-500 outline-none transition hover:bg-purple-50 hover:text-purple-800 focus-visible:ring-2 focus-visible:ring-purple-500;
     }
 
     .universal-dashboard .dashboard-mobile-link .dashboard-svg-icon {
-        @apply h-4 w-4;
+        @apply h-[18px] w-[18px] shrink-0;
     }
 
     .universal-dashboard .dashboard-mobile-link.is-active,
@@ -538,22 +539,37 @@
         @apply bg-purple-50 text-purple-800;
     }
 
+    .universal-dashboard .dashboard-mobile-link.is-active::before,
+    .universal-dashboard .dashboard-mobile-link[aria-current="page"]::before {
+        content: "";
+        position: absolute;
+        top: 0;
+        left: 22%;
+        right: 22%;
+        height: 2.5px;
+        border-radius: 9999px;
+        background: #7e22ce;
+    }
+
     .universal-dashboard .dashboard-mobile-menu {
         width: 100%;
         max-width: none;
         margin: auto 0 0;
-        padding: 12px;
+        padding: 12px 12px max(12px, env(safe-area-inset-bottom, 0px));
         border: 0;
         background: transparent;
         overflow: visible;
+        overscroll-behavior: contain;
     }
 
     .universal-dashboard .dashboard-mobile-menu::backdrop {
-        background: rgba(15, 23, 42, 0.48);
+        background: rgba(15, 23, 42, 0.52);
+        overscroll-behavior: contain;
     }
 
     .universal-dashboard .dashboard-mobile-menu-card {
-        @apply mx-auto max-h-[76vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl;
+        @apply mx-auto max-h-[82dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl;
+        overscroll-behavior: contain;
     }
 
     .universal-dashboard .dashboard-mobile-menu-header {
@@ -561,7 +577,7 @@
     }
 
     .universal-dashboard .dashboard-mobile-menu-title {
-        @apply mt-1 text-xl font-extrabold text-slate-950;
+        @apply mt-1 text-lg font-extrabold text-slate-950;
     }
 
     .universal-dashboard .dashboard-mobile-menu-close {
@@ -569,15 +585,30 @@
     }
 
     .universal-dashboard .dashboard-mobile-menu-list {
-        @apply mt-3 grid gap-2;
+        @apply mt-3 grid gap-3;
+    }
+
+    .universal-dashboard .dashboard-mobile-menu-group {
+        @apply space-y-1.5;
+    }
+
+    .universal-dashboard .dashboard-mobile-menu-group + .dashboard-mobile-menu-group {
+        @apply border-t border-slate-100 pt-3;
+    }
+
+    .universal-dashboard .dashboard-mobile-menu-group-label {
+        @apply px-2 text-[10.5px] font-bold uppercase tracking-[0.14em] text-slate-400;
     }
 
     .universal-dashboard .dashboard-mobile-menu-link {
-        @apply flex min-h-12 items-center gap-3 rounded-xl border border-transparent px-3 py-2.5 text-sm font-bold text-slate-700 outline-none hover:border-purple-100 hover:bg-purple-50 hover:text-purple-800 focus-visible:ring-2 focus-visible:ring-purple-500;
+        @apply relative flex min-h-12 items-center gap-3 rounded-xl border border-transparent px-3 py-2 text-sm font-bold text-slate-700 outline-none hover:border-purple-100 hover:bg-purple-50 hover:text-purple-800 focus-visible:ring-2 focus-visible:ring-purple-500;
     }
 
-    .universal-dashboard .dashboard-mobile-menu-link.is-active {
+    .universal-dashboard .dashboard-mobile-menu-link.is-active,
+    .universal-dashboard .dashboard-mobile-menu-link[aria-current="page"] {
         @apply border-purple-200 bg-purple-50 text-purple-800;
+        border-left-width: 3px;
+        border-left-color: #7e22ce;
     }
 
     .universal-dashboard .dashboard-mobile-menu-icon {
@@ -4609,8 +4640,8 @@ canvas[data-pdf-canvas] {
     }
 
     .universal-dashboard .dashboard-header-title {
-        max-width: min(48vw, 220px);
-        font-size: 0.98rem;
+        max-width: 100%;
+        font-size: 1rem;
         line-height: 1.2;
     }
 

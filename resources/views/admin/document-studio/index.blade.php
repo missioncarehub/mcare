@@ -45,33 +45,33 @@
             </div>
         </div>
 
-        <div class="flex flex-wrap items-center gap-2.5">
+        <div class="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2.5 w-full sm:w-auto">
             <button type="button"
                     onclick="document.getElementById('import-modal').classList.remove('hidden')"
-                    class="inline-flex items-center gap-2 min-h-[44px] px-3.5 py-2 text-xs font-medium rounded-lg text-gray-700 bg-white border border-gray-300 hover:bg-gray-50 dark:bg-gray-800 dark:text-gray-200 dark:border-gray-700 dark:hover:bg-gray-700 shadow-xs transition-colors">
-                <x-dashboard-icon name="cloud-arrow-up" class="w-4 h-4 text-gray-500" />
+                    class="inline-flex items-center justify-center gap-2 min-h-[44px] px-3.5 py-2 text-xs font-medium rounded-lg text-gray-700 bg-white border border-gray-300 hover:bg-gray-50 dark:bg-gray-800 dark:text-gray-200 dark:border-gray-700 dark:hover:bg-gray-700 shadow-xs transition-colors">
+                <x-dashboard-icon name="cloud-arrow-up" class="w-4 h-4 text-gray-500 shrink-0" />
                 <span>Import JSON</span>
             </button>
 
             <a href="{{ route('admin.document-studio.create', ['program_id' => $selectedProgramId]) }}"
-               class="inline-flex items-center gap-2 min-h-[44px] px-4 py-2 text-xs font-semibold rounded-lg text-white bg-indigo-600 hover:bg-indigo-700 shadow-xs transition-colors">
-                <x-dashboard-icon name="plus" class="w-4 h-4" />
+               class="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 text-xs font-semibold rounded-lg text-white bg-indigo-600 hover:bg-indigo-700 shadow-xs transition-colors">
+                <x-dashboard-icon name="plus" class="w-4 h-4 shrink-0" />
                 <span>New document</span>
             </a>
         </div>
     </div>
 
     <!-- Main Navigation Tabs: Published vs Drafts -->
-    <div class="flex items-center justify-between border-b border-gray-200 dark:border-gray-800">
-        <div class="flex items-center gap-2">
+    <div class="border-b border-gray-200 dark:border-gray-800 overflow-x-auto">
+        <div class="flex items-center gap-2 whitespace-nowrap">
             <a href="{{ route('admin.document-studio.index', array_filter(['view' => 'published', 'program_id' => $selectedProgramId])) }}"
-               class="inline-flex items-center gap-2 min-h-[44px] px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors {{ $activeView !== 'drafts' ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400 dark:border-indigo-400' : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200' }}">
-                <x-dashboard-icon name="award" class="w-4 h-4" />
+               class="inline-flex shrink-0 items-center gap-2 min-h-[44px] px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-semibold border-b-2 transition-colors {{ $activeView !== 'drafts' ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400 dark:border-indigo-400' : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200' }}">
+                <x-dashboard-icon name="award" class="w-4 h-4 shrink-0" />
                 <span>Active Credentials</span>
             </a>
             <a href="{{ route('admin.document-studio.index', ['view' => 'drafts']) }}"
-               class="inline-flex items-center gap-2 min-h-[44px] px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors {{ $activeView === 'drafts' ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400 dark:border-indigo-400' : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200' }}">
-                <x-dashboard-icon name="pencil" class="w-4 h-4" />
+               class="inline-flex shrink-0 items-center gap-2 min-h-[44px] px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-semibold border-b-2 transition-colors {{ $activeView === 'drafts' ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400 dark:border-indigo-400' : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200' }}">
+                <x-dashboard-icon name="pencil" class="w-4 h-4 shrink-0" />
                 <span>Working Drafts ({{ $draftCount }})</span>
             </a>
         </div>
@@ -82,9 +82,9 @@
         <!-- PROGRAM SELECTOR BAR (1 BY 1 UNIQUENESS)   -->
         <!-- ========================================== -->
         <div class="bg-white dark:bg-gray-850 p-4 rounded-xl border border-gray-200 dark:border-gray-800 shadow-xs space-y-3">
-            <div class="flex items-center justify-between">
+            <div class="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
                 <div class="flex items-center gap-2">
-                    <x-dashboard-icon name="graduation-cap" class="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                    <x-dashboard-icon name="graduation-cap" class="w-4 h-4 shrink-0 text-indigo-600 dark:text-indigo-400" />
                     <span class="text-xs font-bold uppercase tracking-wider text-gray-700 dark:text-gray-300">Select Training Program:</span>
                 </div>
                 <span class="text-xs text-gray-500 dark:text-gray-400">Each qualification can have its own unique COTC, TOR, and Statement of Account design</span>
@@ -94,7 +94,7 @@
             <div class="flex flex-wrap gap-2">
                 @foreach($programs as $prog)
                     <a href="{{ route('admin.document-studio.index', ['view' => 'published', 'program_id' => $prog->id]) }}"
-                       class="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold rounded-xl transition-all {{ $selectedProgramId === $prog->id ? 'bg-indigo-600 text-white shadow-sm ring-2 ring-indigo-400/30' : 'bg-gray-100 hover:bg-gray-200 text-gray-700 dark:bg-gray-800 dark:hover:bg-gray-700 dark:text-gray-300' }}">
+                       class="inline-flex min-h-[44px] items-center gap-2 px-3.5 sm:px-4 py-2.5 text-xs font-bold rounded-xl transition-all {{ $selectedProgramId === $prog->id ? 'bg-indigo-600 text-white shadow-sm ring-2 ring-indigo-400/30' : 'bg-gray-100 hover:bg-gray-200 text-gray-700 dark:bg-gray-800 dark:hover:bg-gray-700 dark:text-gray-300' }}">
                         <span>{{ $prog->name }}</span>
                     </a>
                 @endforeach
@@ -129,10 +129,10 @@
                     $downloadFilename = (($previewTemplate ?? $effective)?->slug ?? $kind).'.pdf';
                 @endphp
                 <div class="bg-white dark:bg-gray-850 rounded-2xl border {{ $isCotc ? 'border-emerald-200 dark:border-emerald-900/50' : ($isSoa ? 'border-purple-200 dark:border-purple-900/50' : 'border-blue-200 dark:border-blue-900/50') }} shadow-xs flex flex-col justify-between overflow-hidden">
-                    <div class="p-6 space-y-4">
+                    <div class="p-4 sm:p-6 space-y-4">
                         <!-- Card Top Badges -->
-                        <div class="flex items-center justify-between gap-2 border-b border-gray-100 dark:border-gray-800 pb-3">
-                            <div class="flex items-center gap-2">
+                        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 dark:border-gray-800 pb-3">
+                            <div class="flex flex-wrap items-center gap-2 min-w-0">
                                 <span class="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-extrabold tracking-wide {{ $isCotc ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300' : ($isSoa ? 'bg-purple-100 text-purple-800 dark:bg-purple-950/80 dark:text-purple-300' : 'bg-blue-100 text-blue-800 dark:bg-blue-950/80 dark:text-blue-300') }}">
                                     {{ strtoupper($kind) }}
                                 </span>
@@ -141,7 +141,7 @@
                                 </span>
                             </div>
 
-                            <div class="flex flex-wrap items-center justify-end gap-1.5">
+                            <div class="flex flex-wrap items-center gap-1.5 sm:justify-end">
                                 @if($latestDraft)
                                     <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-200 dark:bg-amber-950/70 dark:text-amber-200 dark:border-amber-800" title="Open PDFme Designer and click Publish so trainees receive these edits">
                                         Previewing Edited Draft · Publish to apply
@@ -195,22 +195,22 @@
                         <!-- Template Status Meta -->
                         @if($ver)
                             <div class="rounded-xl bg-gray-50 dark:bg-gray-900/60 p-3.5 text-xs space-y-1.5 border border-gray-200/80 dark:border-gray-800">
-                                <div class="flex justify-between items-center">
-                                    <span class="text-gray-500 dark:text-gray-400">Template Name:</span>
-                                    <span class="font-bold text-gray-900 dark:text-white truncate max-w-[15rem]">{{ $effective->name }}</span>
+                                <div class="flex justify-between items-center gap-3">
+                                    <span class="shrink-0 text-gray-500 dark:text-gray-400">Template Name:</span>
+                                    <span class="font-bold text-gray-900 dark:text-white truncate min-w-0 text-right">{{ $effective->name }}</span>
                                 </div>
-                                <div class="flex justify-between items-center">
-                                    <span class="text-gray-500 dark:text-gray-400">Active Version:</span>
-                                    <span class="font-extrabold text-indigo-600 dark:text-indigo-400">
+                                <div class="flex justify-between items-center gap-3">
+                                    <span class="shrink-0 text-gray-500 dark:text-gray-400">Active Version:</span>
+                                    <span class="font-extrabold text-indigo-600 dark:text-indigo-400 text-right">
                                         v{{ $ver->version_number }} (Published)
                                         @if($latestDraft)
                                             · <span class="text-amber-600 dark:text-amber-400">Draft Modified {{ ($latestDraft->draft_updated_at ?? $latestDraft->updated_at)?->diffForHumans() }}</span>
                                         @endif
                                     </span>
                                 </div>
-                                <div class="flex justify-between items-center">
-                                    <span class="text-gray-500 dark:text-gray-400">Last Published:</span>
-                                    <span class="text-gray-700 dark:text-gray-300">{{ $ver->created_at->format('M j, Y') }}</span>
+                                <div class="flex justify-between items-center gap-3">
+                                    <span class="shrink-0 text-gray-500 dark:text-gray-400">Last Published:</span>
+                                    <span class="text-gray-700 dark:text-gray-300 text-right">{{ $ver->created_at->format('M j, Y') }}</span>
                                 </div>
                             </div>
                         @else
@@ -258,22 +258,22 @@
                     </div>
 
                     <!-- Card Actions -->
-                    <div class="bg-gray-50 dark:bg-gray-900/60 px-6 py-4 border-t border-gray-200 dark:border-gray-800 flex flex-wrap items-center justify-between gap-3">
+                    <div class="bg-gray-50 dark:bg-gray-900/60 px-4 sm:px-6 py-3.5 sm:py-4 border-t border-gray-200 dark:border-gray-800 flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2.5 sm:gap-3">
                         @if($effective)
-                            <div class="flex items-center gap-2 w-full sm:w-auto flex-1">
+                            <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto flex-1">
                                 <a href="{{ $previewUrl }}" target="_blank"
                                    data-document-preview="{{ $previewUrl }}"
                                    data-pdfme-fallback-key="{{ $kind }}"
                                    data-download-filename="{{ $downloadFilename }}"
                                    class="flex-1 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-xl text-gray-700 bg-white border border-gray-300 hover:bg-gray-50 dark:bg-gray-800 dark:text-gray-200 dark:border-gray-700 dark:hover:bg-gray-700 transition-colors min-h-[44px] cursor-pointer">
-                                    <x-dashboard-icon name="eye" class="w-4 h-4 text-gray-500" />
+                                    <x-dashboard-icon name="eye" class="w-4 h-4 text-gray-500 shrink-0" />
                                     <span>Preview PDF</span>
                                 </a>
 
                                 @if($latestDraft)
                                     <a href="{{ route('admin.document-studio.edit', $latestDraft) }}"
                                        class="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-xl text-white bg-indigo-600 hover:bg-indigo-700 shadow-xs transition-colors min-h-[44px]">
-                                        <x-dashboard-icon name="pencil" class="w-4 h-4" />
+                                        <x-dashboard-icon name="pencil" class="w-4 h-4 shrink-0" />
                                         <span>Open PDFme Designer</span>
                                     </a>
                                 @elseif($isSoa && ! $hasOverride && $selectedProgramId)
@@ -283,7 +283,7 @@
                                         <input type="hidden" name="training_program_id" value="{{ $selectedProgramId }}">
                                         <button type="submit"
                                                 class="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-xl text-white bg-purple-700 hover:bg-purple-800 shadow-xs transition-colors min-h-[44px]">
-                                            <x-dashboard-icon name="pencil" class="w-4 h-4" />
+                                            <x-dashboard-icon name="pencil" class="w-4 h-4 shrink-0" />
                                             <span>Customize Program SOA</span>
                                         </button>
                                     </form>
@@ -292,13 +292,13 @@
                                         @csrf
                                         <button type="submit"
                                                 class="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-xl text-white bg-indigo-600 hover:bg-indigo-700 shadow-xs transition-colors min-h-[44px]">
-                                            <x-dashboard-icon name="pencil" class="w-4 h-4" />
+                                            <x-dashboard-icon name="pencil" class="w-4 h-4 shrink-0" />
                                             <span>Open PDFme Designer</span>
                                         </button>
                                     </form>
                                 @endif
                             </div>
-                            <div class="flex items-center gap-1">
+                            <div class="flex items-center justify-end gap-1 border-t border-gray-200/70 pt-2 sm:border-t-0 sm:pt-0 dark:border-gray-800">
                                 @if($latestDraft && ! $latestDraft->is_system_default && $latestDraft->active_version_id === null && (int) ($latestDraft->versions_count ?? 0) === 0)
                                     <form method="POST"
                                           action="{{ route('admin.document-studio.destroy', $latestDraft) }}"
@@ -487,7 +487,7 @@
                                 </div>
                             </div>
 
-                            <div class="bg-gray-50 dark:bg-gray-900/60 px-5 py-3 border-t border-gray-200 dark:border-gray-800 flex items-center justify-between gap-2">
+                            <div class="bg-gray-50 dark:bg-gray-900/60 px-4 sm:px-5 py-3 border-t border-gray-200 dark:border-gray-800 flex flex-wrap items-center justify-between gap-2">
                                 <div class="flex items-center gap-1">
                                     <a href="{{ $draftPreviewUrl }}" target="_blank"
                                        data-document-preview="{{ $draftPreviewUrl }}"

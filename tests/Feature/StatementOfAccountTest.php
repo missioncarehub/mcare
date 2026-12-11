@@ -480,6 +480,92 @@ class StatementOfAccountTest extends TestCase
         $this->assertStringContainsString('MCARE CUSTOM PROGRAM SOA 2026', $this->extractPlainPdfStrings($preview->getContent()));
     }
 
+    public function test_mobile_navigation_payments_ledger_soa_hub_and_document_studio_expose_mobile_safe_layouts(): void
+    {
+        $admin = $this->createAdmin();
+        $trainee = $this->createTrainee();
+        $batch = $this->createBatch();
+        $application = $this->createApprovedApplication($trainee, $batch);
+
+        // 1. Admin SOA Hub: 5-col bottom nav with Payments, grouped More sheet, clean mobile title, pill switches, mobile-first enrollee ordering
+        $soaResponse = $this->actingAs($admin)
+            ->get(route('admin.payment-schedules.soa.index', ['application_id' => $application->id]))
+            ->assertOk()
+            ->assertSee('grid-template-columns: repeat(5, minmax(0, 1fr))', false)
+            ->assertSee('dashboard-title-mobile', false)
+            ->assertSee('dashboard-mobile-menu-group', false)
+            ->assertSee('Learning system')
+            ->assertSee('Alumni')
+            ->assertSee('Configuration')
+            ->assertSee('data-soa-switch-track', false)
+            ->assertSee('order-1 md:order-2 md:col-span-7 lg:col-span-8 space-y-4', false)
+            ->assertSee('order-2 md:order-1 md:col-span-5 lg:col-span-4 space-y-3', false);
+        $this->assertSame(2, substr_count($soaResponse->getContent(), 'data-soa-switch-track'));
+
+        // 2. Admin Payments Ledger: mobile enrollee cards + desktop table + separate mobile/desktop filter forms without duplicate input names per form
+        $ledgerHtml = $this->actingAs($admin)
+            ->get(route('admin.payment-schedules.index'))
+            ->assertOk()
+            ->assertSee('data-admin-payments-stats', false)
+            ->assertSee('id="payment-search-mobile"', false)
+            ->assertSee('id="payment-search"', false)
+            ->assertSee('class="divide-y divide-slate-200 md:hidden"', false)
+            ->assertSee('class="hidden md:block overflow-auto max-h-[72vh]" tabindex="0" role="region" aria-label="Payment schedules table"', false)
+            ->getContent();
+        $this->assertStringContainsString('Dela Cruz, Juan', $ledgerHtml);
+        if (preg_match_all('/<form\b[^>]*data-auto-filter[^>]*>.*?<\/form>/s', $ledgerHtml, $filterForms)) {
+            $this->assertCount(2, $filterForms[0], 'Expected separate mobile and desktop filter forms on Admin Payments Ledger.');
+            foreach ($filterForms[0] as $formHtml) {
+                $this->assertSame(1, substr_count($formHtml, 'name="program_id"'), 'Filter form should not contain duplicate program_id fields.');
+            }
+        } else {
+            $this->fail('Expected two data-auto-filter forms on Admin Payments Ledger.');
+        }
+
+        // 3. Active Trainee & Graduate Payments: 5-col active bar, 4-col graduate bar (no wrapping), 1-tap mobile Preview SOA in ledger header
+        $this->actingAs($trainee)
+            ->get(route('trainee.payments'))
+            ->assertOk()
+            ->assertSee('grid-template-columns: repeat(5, minmax(0, 1fr))', false)
+            ->assertSee('data-open-trainee-soa', false)
+            ->assertSee('id="trainee-soa-modal"', false);
+
+        $application->forceFill([
+            'learning_status' => EnrollmentApplication::LEARNING_GRADUATED,
+        ])->save();
+
+        $this->actingAs($trainee->fresh())
+            ->get(route('trainee.payments'))
+            ->assertOk()
+            ->assertSee('grid-template-columns: repeat(4, minmax(0, 1fr))', false)
+            ->assertSee('data-open-trainee-soa', false);
+
+        // 4. Document Studio Index & SOA Editor: scrollable tabs + pill switches protected from admin_official.css radius override
+        app(\App\Services\DocumentStudio\DocumentStudioService::class)->ensureDefaultTemplates();
+        $defaultSoa = DocumentTemplate::where('slug', 'default-soa')->firstOrFail();
+
+        $this->actingAs($admin)
+            ->get(route('admin.document-studio.index'))
+            ->assertOk()
+            ->assertSee('overflow-x-auto', false)
+            ->assertSee('flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between', false);
+
+        $this->actingAs($admin)
+            ->get(route('admin.document-studio.edit', $defaultSoa))
+            ->assertOk()
+            ->assertSee('data-soa-switch-track', false);
+
+        // 5. CSS safeguards: pill switches preserved + safe-area scroll-padding-bottom for fixed mobile bar
+        $adminCss = file_get_contents(resource_path('css/admin_official.css'));
+        $dashboardCss = file_get_contents(resource_path('css/universal_dashboard_design.css'));
+        $this->assertIsString($adminCss);
+        $this->assertIsString($dashboardCss);
+        $this->assertStringContainsString('[data-soa-switch-track]', $adminCss);
+        $this->assertStringContainsString('scroll-padding-bottom', $adminCss);
+        $this->assertStringContainsString('env(safe-area-inset-bottom', $dashboardCss);
+        $this->assertStringContainsString('.dashboard-mobile-menu-group', $dashboardCss);
+    }
+
     private function extractPlainPdfStrings(string $pdfBytes): string
     {
         $text = $pdfBytes;

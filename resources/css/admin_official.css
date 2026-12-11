@@ -329,8 +329,51 @@ html.is-admin-sidebar-collapsed .universal-dashboard:is([data-dashboard-role="ad
     border-radius: var(--admin-radius) !important;
 }
 
-.universal-dashboard:is([data-dashboard-role="admin"], [data-dashboard-role="trainer"], [data-dashboard-role="trainee"]) .dashboard-main .rounded-full:not(.user-avatar):not(.dashboard-account-avatar):not(.user-avatar-fallback):not(.animate-spin):not(.mcare-spinner) {
+.universal-dashboard:is([data-dashboard-role="admin"], [data-dashboard-role="trainer"], [data-dashboard-role="trainee"]) .dashboard-main .rounded-full:not(.user-avatar):not(.dashboard-account-avatar):not(.user-avatar-fallback):not(.animate-spin):not(.mcare-spinner):not([data-soa-switch-track]) {
     border-radius: var(--admin-radius) !important;
+}
+
+.universal-dashboard [data-soa-switch-track],
+.universal-dashboard [data-soa-switch-track]::after {
+    border-radius: 9999px !important;
+}
+
+@media (max-width: 1023px) {
+    html:has(.dashboard-mobile-bar) {
+        scroll-padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
+    }
+
+    .universal-dashboard:is([data-dashboard-role="admin"], [data-dashboard-role="trainer"], [data-dashboard-role="trainee"]) .dashboard-main {
+        padding-bottom: calc(6.5rem + env(safe-area-inset-bottom, 0px));
+    }
+}
+
+@media (max-width: 639px) {
+    .universal-dashboard[data-dashboard-role="admin"] [data-admin-payments-stats] .dashboard-stat {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        justify-content: flex-start;
+        gap: 0.5rem;
+        padding: 0.85rem;
+    }
+
+    .universal-dashboard[data-dashboard-role="admin"] [data-admin-payments-stats] .dashboard-stat > span {
+        order: -1;
+        width: 2.25rem;
+        height: 2.25rem;
+    }
+
+    .universal-dashboard[data-dashboard-role="admin"] [data-admin-payments-stats] .dashboard-stat-label {
+        font-size: 0.68rem;
+        line-height: 1.25;
+    }
+
+    .universal-dashboard[data-dashboard-role="admin"] [data-admin-payments-stats] .dashboard-stat-value {
+        font-size: 1.15rem;
+        line-height: 1.15;
+        overflow-wrap: anywhere;
+    }
 }
 
 .universal-dashboard:is([data-dashboard-role="admin"], [data-dashboard-role="trainer"], [data-dashboard-role="trainee"]) .dashboard-card,

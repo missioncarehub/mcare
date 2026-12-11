@@ -27,12 +27,12 @@
         $navActive = 'is-active';
 
         $primaryNav = [
-            ['label' => 'Dashboard', 'icon' => 'fa-gauge-high', 'href' => route('admin.dashboard'), 'active' => request()->routeIs('admin.dashboard')],
-            ['label' => 'Applications', 'icon' => 'fa-clipboard-list', 'href' => route('admin.applications.index'), 'active' => request()->routeIs('admin.applications.*')],
-            ['label' => 'Enrollments', 'icon' => 'fa-user-check', 'href' => route('admin.enrollments.index'), 'active' => request()->routeIs('admin.enrollments.*')],
-            ['label' => 'Payments', 'icon' => 'fa-credit-card', 'href' => route('admin.payment-schedules.index'), 'active' => request()->routeIs('admin.payment-schedules.*')],
-            ['label' => 'Announcements', 'icon' => 'fa-bullhorn', 'href' => route('admin.announcements.index'), 'active' => request()->routeIs('admin.announcements.*')],
-            ['label' => 'Contact admin', 'icon' => 'fa-message-circle', 'href' => route('admin.contact-messages.index'), 'active' => request()->routeIs('admin.contact-messages.*')],
+            ['label' => 'Dashboard', 'short' => 'Home', 'icon' => 'fa-gauge-high', 'href' => route('admin.dashboard'), 'active' => request()->routeIs('admin.dashboard')],
+            ['label' => 'Applications', 'short' => 'Apply', 'icon' => 'fa-clipboard-list', 'href' => route('admin.applications.index'), 'active' => request()->routeIs('admin.applications.*')],
+            ['label' => 'Enrollments', 'short' => 'Enroll', 'icon' => 'fa-user-check', 'href' => route('admin.enrollments.index'), 'active' => request()->routeIs('admin.enrollments.*')],
+            ['label' => 'Payments', 'short' => 'Payments', 'icon' => 'fa-credit-card', 'href' => route('admin.payment-schedules.index'), 'active' => request()->routeIs('admin.payment-schedules.*')],
+            ['label' => 'Announcements', 'short' => 'Notices', 'icon' => 'fa-bullhorn', 'href' => route('admin.announcements.index'), 'active' => request()->routeIs('admin.announcements.*')],
+            ['label' => 'Contact admin', 'short' => 'Inbox', 'icon' => 'fa-message-circle', 'href' => route('admin.contact-messages.index'), 'active' => request()->routeIs('admin.contact-messages.*')],
         ];
 
         $alumniNav = [
@@ -60,17 +60,17 @@
         $configDrawerOpen = collect($configNav)->contains('active', true);
         $learningDrawerOpen = collect($capstoneNav)->contains('active', true);
 
-        $adminMobilePrimary = array_slice($primaryNav, 0, 3);
-        $adminMobileMore = array_merge(
-            array_slice($primaryNav, 3),
-            $alumniNav,
-            $capstoneNav,
-            $configNav,
-            [
+        $adminMobilePrimary = array_slice($primaryNav, 0, 4);
+        $adminMobileMoreGroups = [
+            ['label' => 'Operations', 'items' => array_slice($primaryNav, 4)],
+            ['label' => 'Learning system', 'items' => $capstoneNav],
+            ['label' => 'Alumni', 'items' => $alumniNav],
+            ['label' => 'Configuration', 'items' => $configNav],
+            ['label' => 'System', 'items' => [
                 ['label' => 'Admin logs', 'icon' => 'fa-shield-halved', 'href' => route('admin.logs.index'), 'active' => request()->routeIs('admin.logs.*')],
                 ['label' => 'Public site', 'icon' => 'fa-arrow-up-right-from-square', 'href' => route('landing'), 'active' => false],
-            ],
-        );
+            ]],
+        ];
     @endphp
 
     <aside id="admin-dashboard-sidebar" class="dashboard-sidebar" data-dashboard-sidebar>
@@ -181,7 +181,10 @@
                 <div class="flex min-w-0 items-center gap-3">
                     <div class="min-w-0">
                         <p class="dashboard-header-kicker">Mission Care Training and Assessment Center</p>
-                        <h1 class="dashboard-header-title">{{ $title ?? 'MCARE Administration' }}</h1>
+                        <h1 class="dashboard-header-title">
+                            <span class="dashboard-title-desktop">{{ $title ?? 'MCARE Administration' }}</span>
+                            <span class="dashboard-title-mobile">{{ str($title ?? 'MCARE Administration')->before('|')->trim() }}</span>
+                        </h1>
                     </div>
                 </div>
 
@@ -205,7 +208,7 @@
 
             <x-dashboard-mobile-navigation
                 :primary-items="$adminMobilePrimary"
-                :more-items="$adminMobileMore"
+                :more-groups="$adminMobileMoreGroups"
                 label="Mobile admin navigation"
                 menu-title="Admin destinations"
                 role="admin"

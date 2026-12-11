@@ -37,32 +37,32 @@
             ? route('trainee.stream')
             : route('trainee.dashboard');
         $traineePrimaryNav = $isGraduate ? [
-            ['label' => 'Career Hub', 'short' => 'Career Hub', 'icon' => 'fa-briefcase', 'href' => route('trainee.career-hub'), 'active' => request()->routeIs('trainee.career-hub', 'trainee.career-hub.*', 'alumni.dashboard')],
-            ['label' => 'Applications', 'short' => 'Applications', 'icon' => 'clipboard-list', 'href' => route('trainee.applications'), 'active' => request()->routeIs('trainee.applications', 'trainee.applications.*')],
-            ['label' => 'Career History', 'short' => 'Career History', 'icon' => 'fa-award', 'href' => route('trainee.achievements'), 'active' => request()->routeIs('trainee.achievements', 'trainee.achievements.*')],
+            ['label' => 'Career Hub', 'short' => 'Careers', 'icon' => 'fa-briefcase', 'href' => route('trainee.career-hub'), 'active' => request()->routeIs('trainee.career-hub', 'trainee.career-hub.*', 'alumni.dashboard')],
+            ['label' => 'Applications', 'short' => 'Applied', 'icon' => 'clipboard-list', 'href' => route('trainee.applications'), 'active' => request()->routeIs('trainee.applications', 'trainee.applications.*')],
+            ['label' => 'Career History', 'short' => 'History', 'icon' => 'fa-award', 'href' => route('trainee.achievements'), 'active' => request()->routeIs('trainee.achievements', 'trainee.achievements.*')],
             ['label' => 'Grades', 'short' => 'Grades', 'icon' => 'fa-chart-column', 'href' => route('trainee.grades'), 'active' => request()->routeIs('trainee.grades')],
             ['label' => 'Calendar', 'short' => 'Calendar', 'icon' => 'fa-calendar-days', 'href' => route('trainee.schedule'), 'active' => request()->routeIs('trainee.schedule')],
         ] : ($isApprovedTrainee ? [
             ['label' => 'Stream', 'short' => 'Stream', 'icon' => 'fa-bell', 'href' => $traineeStreamHref, 'active' => request()->routeIs('trainee.stream'), 'badge' => $unreadAnnouncementCount],
-            ['label' => 'Classwork', 'short' => 'Classwork', 'icon' => 'fa-book-open', 'href' => route('trainee.modules.index'), 'active' => request()->routeIs('trainee.modules.*', 'trainee.quizzes.*', 'trainee.quiz-attempts.*')],
+            ['label' => 'Classwork', 'short' => 'Modules', 'icon' => 'fa-book-open', 'href' => route('trainee.modules.index'), 'active' => request()->routeIs('trainee.modules.*', 'trainee.quizzes.*', 'trainee.quiz-attempts.*')],
             ['label' => 'Calendar', 'short' => 'Calendar', 'icon' => 'fa-calendar-days', 'href' => route('trainee.schedule'), 'active' => request()->routeIs('trainee.schedule')],
         ] : [
             // Path: resources/views/trainee/layouts/app.blade.php | Label: Pre-approval nav (no LMS / classwork)
             ['label' => 'Calendar', 'short' => 'Calendar', 'icon' => 'fa-calendar-days', 'href' => route('trainee.schedule'), 'active' => request()->routeIs('trainee.schedule')],
         ]);
         $traineeSecondaryNav = $isGraduate ? [
-            ['label' => 'Home', 'icon' => 'fa-house', 'href' => route('trainee.dashboard'), 'active' => request()->routeIs('trainee.dashboard')],
-            ['label' => 'Payments', 'icon' => 'fa-credit-card', 'href' => route('trainee.payments'), 'active' => request()->routeIs('trainee.payments')],
-            ['label' => 'Documents', 'icon' => 'fa-folder-open', 'href' => route('trainee.documents'), 'active' => request()->routeIs('trainee.documents')],
+            ['label' => 'Home', 'short' => 'Home', 'icon' => 'fa-house', 'href' => route('trainee.dashboard'), 'active' => request()->routeIs('trainee.dashboard')],
+            ['label' => 'Payments', 'short' => 'Payments', 'icon' => 'fa-credit-card', 'href' => route('trainee.payments'), 'active' => request()->routeIs('trainee.payments')],
+            ['label' => 'Documents', 'short' => 'Docs', 'icon' => 'fa-folder-open', 'href' => route('trainee.documents'), 'active' => request()->routeIs('trainee.documents')],
         ] : [
-            ['label' => 'Home', 'icon' => 'fa-house', 'href' => route('trainee.dashboard'), 'active' => request()->routeIs('trainee.dashboard')],
-            ['label' => 'Payments', 'icon' => 'fa-credit-card', 'href' => route('trainee.payments'), 'active' => request()->routeIs('trainee.payments')],
-            ['label' => 'Documents', 'icon' => 'fa-folder-open', 'href' => route('trainee.documents'), 'active' => request()->routeIs('trainee.documents')],
+            ['label' => 'Home', 'short' => 'Home', 'icon' => 'fa-house', 'href' => route('trainee.dashboard'), 'active' => request()->routeIs('trainee.dashboard')],
+            ['label' => 'Payments', 'short' => 'Payments', 'icon' => 'fa-credit-card', 'href' => route('trainee.payments'), 'active' => request()->routeIs('trainee.payments')],
+            ['label' => 'Documents', 'short' => 'Docs', 'icon' => 'fa-folder-open', 'href' => route('trainee.documents'), 'active' => request()->routeIs('trainee.documents')],
         ];
         $traineeAllNav = collect(array_merge($traineePrimaryNav, $traineeSecondaryNav))->keyBy('label');
         $traineeMobileLabels = $isGraduate
-            ? ['Home', 'Career Hub', 'Applications', 'Career History']
-            : ($isApprovedTrainee ? ['Home', 'Stream', 'Classwork'] : ['Home', 'Payments', 'Documents']);
+            ? ['Home', 'Career Hub', 'Payments']
+            : ($isApprovedTrainee ? ['Home', 'Stream', 'Classwork', 'Payments'] : ['Home', 'Payments', 'Documents']);
         $traineeMobilePrimary = collect($traineeMobileLabels)
             ->map(fn (string $label) => $traineeAllNav->get($label))
             ->filter()
